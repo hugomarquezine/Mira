@@ -1,3 +1,8 @@
+## Novidades da 1.0.8
+
+- Cada perfil do Chrome (e do Edge) agora tem o próprio ícone no dock, com o avatar do perfil, igual à barra do Windows. Clicar leva direto às janelas daquele perfil, e o clique do meio abre uma janela nova nele.
+- Corrigido: depois de sair da tela cheia (vídeo do YouTube, jogo), o dock e a ilha às vezes paravam de responder.
+
 ## Novidades da 1.0.7
 
 - Corrigido: em PCs com "modern standby", desligar a tela ou deixar o PC parado travava a ilha e o dock, porque o Windows não avisava que tinha voltado. Agora o app percebe sozinho quando ficou congelado ou quando você volta depois de um tempo parado, e se recupera.

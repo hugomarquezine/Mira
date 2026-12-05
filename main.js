@@ -183,7 +183,7 @@ async function recoverAfterSleep(why) {
   recovering = true;
   log('voltando de', why, ': reerguendo janelas, mouse e ajudantes');
   try {
-    if (mediaProc) { try { mediaProc.kill(); } catch {} } // o exit reinicia
+    if (mediaProc && why !== 'tela cheia') { try { mediaProc.kill(); } catch {} } // o exit reinicia
     for (const w of [island, dock]) {
       if (!w || w.isDestroyed()) continue;
       if (!fullscreen) w.showInactive();
@@ -207,7 +207,7 @@ function watchPause() {
   if (gap > 8000) { maxIdle = 0; setTimeout(() => recoverAfterSleep(`pausa de ${Math.round(gap / 1000)} s`), 1500); return; }
   const idle = powerMonitor.getSystemIdleTime();
   if (idle >= maxIdle) { maxIdle = idle; return; }
-  if (maxIdle >= 120 && idle < 5) setTimeout(() => recoverAfterSleep(`volta depois de ${Math.round(maxIdle / 60)} min parado`), 1500);
+  if (maxIdle >= 120 && idle < 5) { const min = Math.round(maxIdle / 60); setTimeout(() => recoverAfterSleep(`volta depois de ${min} min parado`), 1500); }
   maxIdle = idle;
 }
 
@@ -285,10 +285,13 @@ ipcMain.on('quit', () => app.quit());
 function setFullscreen(on) {
   if (on === fullscreen) return;
   fullscreen = on;
+  log(on ? 'tela cheia: escondendo' : 'saiu da tela cheia: voltando');
   for (const w of [island, dock]) {
     if (!w || w.isDestroyed()) continue;
     if (on) w.hide(); else { w.showInactive(); applyIgnore(w); }
   }
+  // ao voltar, refaz tudo como depois de suspender: topo, lugar, gancho do mouse e estado das páginas
+  if (!on) setTimeout(() => recoverAfterSleep('tela cheia'), 400);
 }
 
 // ================================================================== mídia
@@ -629,14 +632,20 @@ async function pushDock(st) {
     // app da Store (Calculadora, Configurações…): agrupa pelo id do app (AUMID) e usa o logo oficial do pacote
     const frameHost = /ApplicationFrameHost\.exe$/i.test(w.exe || '');
     if (frameHost) w.name = w.title;
-    const groupKey = w.aumid ? 'aumid:' + w.aumid : frameHost ? 'uwp:' + w.title : w.exe;
+    // perfil do Chrome/Edge (que não seja o padrão): botão próprio, com o nome e o avatar do perfil
+    const prof = w.profile && w.profile.id ? w.profile : null;
+    const groupKey = prof ? 'profile:' + prof.id : w.aumid ? 'aumid:' + w.aumid : frameHost ? 'uwp:' + w.title : w.exe;
     let it = byExe.get(norm(groupKey));
     if (!it) {
-      it = { key: 'run:' + norm(groupKey || String(w.hwnd)), name: w.name || w.title, pinned: false, exe: frameHost ? '' : w.exe, windows: [] };
+      it = { key: 'run:' + norm(groupKey || String(w.hwnd)), name: (prof && prof.name) || w.name || w.title, pinned: false, exe: frameHost ? '' : w.exe, windows: [] };
+      if (prof) it.cmd = prof.cmd;
       items.push(it);
       byExe.set(norm(groupKey), it);
       const store = !!w.aumid || frameHost || /\\WindowsApps\\/i.test(w.exe || '');
-      const tries = store
+      const icoM = prof && /^(.*?)(?:,(-?\d+))?$/.exec(prof.icon || '');
+      const tries = prof
+        ? [icoM && icoM[1] && { file: icoM[1], index: Number(icoM[2] || 0) }, { hwnd: w.hwnd }, { file: w.exe }]
+        : store
         ? [w.aumid && { aumid: w.aumid }, { hwnd: w.hwnd }, !frameHost && { file: w.exe }]
         : [{ file: w.exe }, { hwnd: w.hwnd }];
       it.icon = await iconFor(it.key, tries.filter(Boolean));
@@ -655,7 +664,7 @@ async function pushDock(st) {
   const pinned = items.filter((i) => i.pinned);
   const running = items.filter((i) => !i.pinned);
   for (const it of running) it.order = orderFor(it.key, it.started || 0);
-  running.sort((a, b) => a.order - b.order);
+  running.sort((a, b) => a.order - b.order || (a.key < b.key ? -1 : 1)); // perfis do mesmo Chrome empatam: desempata pelo nome
   const alive = new Set(running.map((i) => i.key));
   for (const k of runOrder.keys()) if (!alive.has(k)) runOrder.delete(k); // fechou: se reabrir, entra no fim
   const liveHwnds = new Set(st.windows.map((w) => w.hwnd));
@@ -672,6 +681,17 @@ function findItem(key) { try { return JSON.parse(lastDockJson).find((i) => i.key
 // Abre pelo próprio Explorer do Windows (como a barra de tarefas faz): o app nasce independente do
 // WinIsland, não herda nada dele e continua aberto mesmo se o WinIsland fechar ou travar.
 function launch(it) {
+  if (it.cmd) { // perfil do Chrome/Edge: abre uma janela nova nesse perfil
+    const m = /^\s*"([^"]+)"\s*(.*)$/.exec(it.cmd) || /^\s*(\S+)\s*(.*)$/.exec(it.cmd);
+    if (m) {
+      log('abrir perfil', it.name);
+      try {
+        const p = spawn(m[1], [m[2]], { detached: true, stdio: 'ignore', windowsVerbatimArguments: true });
+        p.on('error', (e) => log('erro ao abrir:', e.message)); p.unref();
+      } catch (e) { log('erro ao abrir:', e.message); }
+      return;
+    }
+  }
   const target = it.lnk || it.exe;
   if (!target || /^(uwp|aumid):/i.test(target)) return;
   log('abrir', target);

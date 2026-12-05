@@ -67,14 +67,18 @@ public static class WinNative
     [DllImport("shell32.dll")] static extern int SHGetPropertyStoreForWindow(IntPtr h, ref Guid iid, [MarshalAs(UnmanagedType.Interface)] out IPropertyStore ps);
     [DllImport("ole32.dll")] static extern int PropVariantClear(ref PROPVARIANT v);
 
-    public static string Aumid(IntPtr h)
+    public static string Aumid(IntPtr h) { return AppProp(h, 5); }
+
+    // propriedades do app na janela: 5 = AUMID, 4 = nome de relançar, 3 = ícone, 2 = comando
+    // (o Chrome/Edge usam isso para cada perfil virar um botão separado na barra)
+    public static string AppProp(IntPtr h, uint pid)
     {
         try
         {
             Guid iid = new Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99");
             IPropertyStore ps;
             if (SHGetPropertyStoreForWindow(h, ref iid, out ps) != 0 || ps == null) return null;
-            var key = new PROPERTYKEY(); key.fmtid = new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"); key.pid = 5;
+            var key = new PROPERTYKEY(); key.fmtid = new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"); key.pid = pid;
             PROPVARIANT v;
             string r = null;
             if (ps.GetValue(ref key, out v) == 0)
@@ -244,7 +248,20 @@ public static class WinNative
               .Append(",\"min\":").Append(IsIconic(h) ? "true" : "false")
               .Append(",\"started\":").Append(rp != pid || !exe.EndsWith("ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase) ? StartedAt(rp) : 0)
               .Append(",\"aumid\":").Append(J(exe.IndexOf(@"\WindowsApps\",StringComparison.OrdinalIgnoreCase) >= 0 || exe.EndsWith("ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase) ? Aumid(h) : null))
-              .Append('}');
+              ;
+            if (cls == "Chrome_WidgetWin_1")
+            {
+                string cmd = AppProp(h, 2);
+                if (cmd != null && cmd.IndexOf("--profile-directory=", StringComparison.OrdinalIgnoreCase) >= 0
+                    && cmd.IndexOf("--profile-directory=Default", StringComparison.OrdinalIgnoreCase) < 0)
+                {
+                    sb.Append(",\"profile\":{\"id\":").Append(J(AppProp(h, 5)))
+                      .Append(",\"name\":").Append(J(AppProp(h, 4)))
+                      .Append(",\"icon\":").Append(J(AppProp(h, 3)))
+                      .Append(",\"cmd\":").Append(J(cmd)).Append('}');
+                }
+            }
+            sb.Append('}');
             return true;
         }, IntPtr.Zero);
         sb.Append("]}");
