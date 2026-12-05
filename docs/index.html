@@ -20,10 +20,10 @@
   --line: rgba(255,255,255,.08); --spring: cubic-bezier(0.22, 1.28, 0.36, 1);
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
-html { background: var(--bg); color-scheme: dark; overflow-x: hidden; }
+html { background: var(--bg); color-scheme: dark; }
 body {
   font-family: Inter, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
-  color: var(--ink); background: var(--bg); overflow-x: hidden;
+  color: var(--ink); background: var(--bg); overflow-x: clip;
   -webkit-font-smoothing: antialiased; line-height: 1.5;
 }
 a { color: inherit; text-decoration: none; }
@@ -206,46 +206,172 @@ footer a:hover { color: var(--ink); }
   .isl-wrap { --s: .82; }
   .dock span { width: 22px; height: 22px; border-radius: 7px; } .dock { gap: 6px; padding: 6px 8px; border-radius: 13px; }
 }
+
+/* ===================== abertura: a tela do PC ===================== */
+.topnav { position: absolute; left: 0; right: 0; top: 0; z-index: 30; }
+.intro { position: relative; height: 430vh; }
+.stage { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; background: #000; }
+.pc {
+  position: absolute; inset: 0; transform-origin: 50% 50%; will-change: transform;
+  border-radius: 0; overflow: hidden;
+  box-shadow: 0 0 0 1px rgba(255,255,255,.1), 0 60px 140px -30px rgba(255,159,10,.35);
+}
+.pc-in { position: absolute; inset: 0; }
+.wall {
+  position: absolute; inset: 0;
+  background:
+    radial-gradient(60% 70% at 70% 105%, rgba(255,140,40,.55), transparent 60%),
+    radial-gradient(55% 60% at 18% 110%, rgba(217,119,87,.45), transparent 60%),
+    radial-gradient(80% 70% at 85% -10%, rgba(70,90,190,.45), transparent 60%),
+    linear-gradient(170deg, #161824 0%, #0b0b10 55%, #160c08 100%);
+}
+.pc .win { top: 18%; left: 8%; width: 50%; height: 56%; }
+.pc .win.b { top: 30%; right: 7%; width: 33%; height: 44%; }
+
+/* barra de tarefas "de antes" */
+.taskbar {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 48px; z-index: 4;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(28,28,34,.86); border-top: 1px solid rgba(255,255,255,.07); backdrop-filter: blur(20px);
+  will-change: transform, opacity;
+}
+.tb-mid { display: flex; gap: 8px; align-items: center; }
+.tb-mid > span { width: 30px; height: 30px; border-radius: 7px; position: relative; }
+.tb-mid > span.on::after { content: ""; position: absolute; left: 50%; bottom: -6px; width: 14px; height: 3px; margin-left: -7px; border-radius: 2px; background: #6cb4ff; }
+.tb-start { display: grid !important; grid-template-columns: 1fr 1fr; gap: 2px; padding: 6px; background: none !important; }
+.tb-start i { border-radius: 2px; background: linear-gradient(135deg, #7cc3ff, #2c7fe0); }
+.tb-search { background: rgba(255,255,255,.12) !important; border-radius: 15px !important; width: 120px !important; }
+.tb-tray { position: absolute; right: 18px; font-size: 12px; color: rgba(255,255,255,.85); font-variant-numeric: tabular-nums; }
+
+/* a ilha chega */
+.pc .isl-wrap { --s: 1.75; top: 2.2%; opacity: 0; z-index: 6; }
+.pc-in.arrived .isl-wrap { opacity: 1; }
+.pc-in.arrived .isl { animation: drop 1000ms cubic-bezier(.2,.9,.25,1) both; }
+@keyframes drop {
+  0% { transform: translateY(-120px) scale(.25, .55); filter: blur(8px); opacity: 0; }
+  42% { transform: translateY(9px) scale(1.24, .78); filter: blur(0); opacity: 1; }
+  60% { transform: translateY(-4px) scale(.9, 1.1); }
+  76% { transform: translateY(1px) scale(1.05, .96); }
+  90% { transform: scale(.99, 1.01); }
+  100% { transform: none; }
+}
+.shock {
+  position: absolute; left: 50%; top: 0; width: 190px; height: 34px; margin-left: -95px;
+  border-radius: 22px; border: 2px solid rgba(255,196,120,.95); opacity: 0; pointer-events: none;
+}
+.shock.s2 { border-color: rgba(255,255,255,.7); border-width: 1px; }
+.pc-in.arrived .shock { animation: shock 1000ms cubic-bezier(.1,.75,.3,1) 400ms both; }
+.pc-in.arrived .shock.s2 { animation-delay: 520ms; animation-duration: 1200ms; }
+@keyframes shock { 0% { opacity: .95; transform: scale(1); } 100% { opacity: 0; transform: scale(3.6, 7); } }
+.burst {
+  position: absolute; left: 50%; top: 17px; width: 520px; height: 260px; margin: -130px 0 0 -260px; border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(255,170,60,.75), rgba(255,120,40,.25) 45%, transparent 75%);
+  opacity: 0; pointer-events: none; filter: blur(4px);
+}
+.pc-in.arrived .burst { animation: burst 1600ms ease-out 380ms both; }
+@keyframes burst { 0% { opacity: 0; transform: scale(.3); } 18% { opacity: 1; transform: scale(1.15); } 100% { opacity: .28; transform: scale(1); } }
+.flash { position: absolute; inset: 0; pointer-events: none; opacity: 0; z-index: 8;
+  background: radial-gradient(70% 45% at 50% 0%, rgba(255,236,200,.85), rgba(255,200,120,.15) 50%, transparent 75%); }
+.pc-in.arrived .flash { animation: flash 900ms ease-out 400ms both; }
+@keyframes flash { 0% { opacity: 0; } 12% { opacity: .9; } 100% { opacity: 0; } }
+.pc-in.arrived { animation: shake 520ms ease-out 420ms both; }
+@keyframes shake { 0%,100% { transform: none; } 15% { transform: translate(-6px, 4px); } 30% { transform: translate(5px, -3px); } 45% { transform: translate(-3px, 2px); } 60% { transform: translate(2px, -1px); } 80% { transform: translate(-1px, 0); } }
+
+.pc .dock { z-index: 5; opacity: 0; transform: translate(-50%, 160%); will-change: transform, opacity; bottom: 2.6%; }
+
+/* textos por cima */
+.intro-copy {
+  position: absolute; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  text-align: center; pointer-events: none; padding: 0 20px;
+  background: radial-gradient(60% 50% at 50% 50%, rgba(0,0,0,.55), transparent 80%);
+}
+.intro-copy h2 { font-size: clamp(42px, 8vw, 112px); line-height: .95; font-weight: 900; letter-spacing: -.055em; text-shadow: 0 10px 60px rgba(0,0,0,.6); }
+.intro-copy em { font-style: normal; color: rgba(235,235,245,.45); }
+.hint { margin-top: 28px; display: inline-flex; flex-direction: column; align-items: center; gap: 10px; font-size: 13px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-2); }
+.hint i { width: 22px; height: 34px; border-radius: 12px; border: 2px solid rgba(255,255,255,.4); position: relative; }
+.hint i::after { content: ""; position: absolute; left: 50%; top: 6px; width: 4px; height: 7px; margin-left: -2px; border-radius: 2px; background: #fff; animation: wheel 1.6s ease-in-out infinite; }
+@keyframes wheel { 0% { opacity: 0; transform: translateY(-3px); } 30% { opacity: 1; } 100% { opacity: 0; transform: translateY(9px); } }
+.cap {
+  position: absolute; left: 50%; top: 27%; z-index: 21; transform: translateX(-50%);
+  font-size: clamp(22px, 3.2vw, 40px); font-weight: 800; letter-spacing: -.04em; white-space: nowrap;
+  text-shadow: 0 6px 40px rgba(0,0,0,.7); opacity: 0; transition: opacity .35s ease; pointer-events: none;
+}
+.cap span { display: inline-block; animation: capIn .55s var(--spring) both; }
+.cap b { color: var(--orange); font-weight: 800; }
+@keyframes capIn { from { opacity: 0; transform: translateY(14px) scale(.96); filter: blur(4px); } to { opacity: 1; transform: none; filter: none; } }
+.hero-copy {
+  position: absolute; left: 0; right: 0; bottom: 4.5vh; z-index: 22; text-align: center; padding: 0 20px;
+  opacity: 0; pointer-events: none; will-change: transform, opacity;
+}
+.hero-copy.live { pointer-events: auto; }
+.hero-copy h1 { margin-top: 12px; font-size: clamp(30px, 4.4vw, 62px); max-width: 980px; }
+.hero-copy .cta { margin-top: 20px; }
+.lead { margin: 90px auto 0; max-width: 720px; text-align: center; font-size: clamp(19px, 2.4vw, 26px); line-height: 1.35; font-weight: 500; color: var(--ink-2); letter-spacing: -.01em; }
+.feats { margin-top: 70px; }
+@media (max-width: 860px) {
+  .pc .isl-wrap { --s: .9; }
+  .tb-search { width: 60px !important; } .tb-mid > span { width: 24px; height: 24px; } .tb-tray { display: none; }
+  .cap { top: 20%; white-space: normal; width: 90%; text-align: center; }
+}
+
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } .rise { opacity: 1; transform: none; } }
 </style>
 </head>
 <body>
-<div class="glow-box"><div class="glow"></div></div>
 <div class="wrap">
-  <nav>
+  <nav class="topnav wrap">
     <a class="brand" href="#"><img src="icon.png" alt="" />WinIsland</a>
     <a class="gh" href="https://github.com/hugomarquezine/WinIsland"><svg viewBox="0 0 16 16"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38v-1.33c-2.23.48-2.7-1.07-2.7-1.07-.36-.92-.89-1.17-.89-1.17-.73-.5.06-.49.06-.49.8.06 1.23.83 1.23.83.72 1.22 1.88.87 2.33.66.07-.52.28-.87.5-1.07-1.78-.2-3.65-.89-3.65-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48v2.2c0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>Código aberto</a>
   </nav>
-
-  <header class="hero">
-    <span class="eyebrow rise"><i></i>Grátis · Windows 10 e 11</span>
-    <h1 class="rise">A Dynamic Island que faltava no <span class="hl">Windows.</span></h1>
-    <p class="sub rise">Uma pílula preta no topo da tela que mostra sua música, cronometra seu foco e te chama quando o Claude precisa de você. E um dock no lugar da barra de tarefas.</p>
-    <div class="cta rise">
-      <a class="btn dl" href="https://github.com/hugomarquezine/WinIsland/releases/latest">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="m7 10.5 5 5 5-5"/><path d="M5 20h14"/></svg>
-        Baixar para Windows
-      </a>
-      <span class="meta"><b class="ver">v1.0.0</b> · instalador de <span class="size">116 MB</span> · não pede administrador</span>
-    </div>
-
-    <div class="screen rise" aria-label="Demonstração da ilha e do dock">
-      <div class="win"></div><div class="win b"></div>
-      <div class="isl-wrap">
-        <div class="isl" id="isl">
+</div>
+<section class="intro" id="intro">
+  <div class="stage">
+    <div class="pc" id="pc">
+      <div class="pc-in" id="pcIn">
+        <div class="wall"></div>
+        <div class="win"></div><div class="win b"></div>
+        <div class="isl-wrap" id="islWrap">
+          <span class="burst"></span><span class="shock"></span><span class="shock s2"></span>
+          <div class="isl" id="isl">
           <div class="scene compact" data-s="music"><span class="cover"></span><span class="eq"><i></i><i></i><i></i><i></i></span></div>
           <div class="scene notify" data-s="track"><span class="n-ic art"></span><span class="n-tx"><span class="n-t" style="display:block">Midnight City</span><span class="n-s" style="display:block">M83 · tocando agora</span></span><span class="dot"></span></div>
           <div class="scene notify" data-s="perm"><span class="n-ic clay" id="permBuddy"></span><span class="n-tx"><span class="n-t" style="display:block">Claude precisa de permissão</span><span class="n-s" style="display:block">Bash: npm run build · loja-online</span></span><span class="dot"></span></div>
           <div class="scene compact" data-s="pomo"><svg class="tgt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg><span class="pomo" id="pomoT">24:59</span></div>
           <div class="scene notify" data-s="done"><span class="n-ic green" id="doneBuddy"></span><span class="n-tx"><span class="n-t" style="display:block">Claude terminou</span><span class="n-s" style="display:block">loja-online · arruma o carrinho</span></span><span class="dot green"></span></div>
         </div>
-      </div>
-      <div class="dock">
-        <span class="d1"></span><span class="sep"></span>
-        <span class="d2 run"></span><span class="d3"></span><span class="d4 on"></span><span class="d5"></span><span class="d6 run"></span>
+        </div>
+        <div class="taskbar" id="taskbar">
+          <div class="tb-mid"><span class="tb-start"><i></i><i></i><i></i><i></i></span><span class="tb-search"></span><span class="d2"></span><span class="d3"></span><span class="d4 on"></span><span class="d5"></span><span class="d6"></span></div>
+          <div class="tb-tray"><span class="tb-clock" id="tbClock">12:00</span></div>
+        </div>
+        <div class="dock" id="dock">
+          <span class="d1"></span><span class="sep"></span>
+          <span class="d2 run"></span><span class="d3"></span><span class="d4 on"></span><span class="d5"></span><span class="d6 run"></span>
+        </div>
+        <div class="flash"></div>
       </div>
     </div>
-  </header>
+
+    <div class="intro-copy" id="introCopy">
+      <h2>Seu Windows<br />sempre foi <em>assim</em>.</h2>
+      <span class="hint">role pra baixo<i></i></span>
+    </div>
+    <div class="cap" id="cap"></div>
+
+    <div class="hero-copy" id="heroCopy">
+      <h1>A Dynamic Island que faltava no <span class="hl">Windows.</span></h1>
+      <div class="cta">
+        <a class="btn dl" href="https://github.com/hugomarquezine/WinIsland/releases/latest">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="m7 10.5 5 5 5-5"/><path d="M5 20h14"/></svg>
+          Baixar para Windows
+        </a>
+        <span class="meta"><b>Grátis</b> · <b class="ver">v1.0.0</b> · instalador de <span class="size">116 MB</span> · não pede administrador</span>
+      </div>
+    </div>
+  </div>
+</section>
+<div class="wrap">
+  <p class="lead rise">Uma pílula preta no topo da tela que mostra sua música, cronometra seu foco e te chama quando o Claude precisa de você. E um dock no lugar da barra de tarefas.</p>
 
   <section class="feats">
     <article class="card wide rise">
@@ -316,27 +442,92 @@ document.getElementById('permBuddy').innerHTML = `<span style="width:22px;height
 document.getElementById('doneBuddy').innerHTML = `<span style="width:22px;height:22px;display:block">${buddy('done')}</span>`;
 document.getElementById('bigBuddy').outerHTML = `<div class="big-buddy">${buddy('permission', '!')}</div>`;
 
-// a ilha passeia pelos estados, como no app
-const isl = document.getElementById('isl');
+// ===== abertura guiada pela rolagem =====
+const $ = (id) => document.getElementById(id);
+const isl = $('isl'), pc = $('pc'), pcIn = $('pcIn');
 const SIZES = { compact: [190, 34, 22], notify: [372, 64, 32] };
-const SEQ = [['music', 2600], ['track', 3000], ['music', 1800], ['perm', 3800], ['pomo', 2600], ['done', 3000]];
-let k = 0;
-function step() {
-  const [name, ms] = SEQ[k++ % SEQ.length];
+let curScene = '';
+function setScene(name) {
+  if (name === curScene) return;
+  curScene = name;
   const sc = isl.querySelector(`[data-s="${name}"]`);
   const [w, h, r] = SIZES[sc.classList.contains('notify') ? 'notify' : 'compact'];
   isl.style.width = w + 'px'; isl.style.height = h + 'px'; isl.style.borderRadius = r + 'px';
   isl.classList.toggle('ring', name === 'perm');
   isl.querySelectorAll('.scene').forEach((s) => s.classList.toggle('on', s === sc));
-  setTimeout(step, ms);
 }
-step();
+const CAPS = {
+  music: 'Sua <b>música</b>, sempre à vista.',
+  track: 'Trocou a faixa? Ela <b>avisa</b>.',
+  perm: 'O <b>Claude</b> te chama quando precisa.',
+  done: 'E comemora quando <b>termina</b>.',
+};
+let capNow = '';
+function setCap(name) {
+  if (name === capNow) return;
+  capNow = name;
+  $('cap').innerHTML = name ? `<span>${CAPS[name]}</span>` : '';
+}
+// depois que a abertura termina, a ilha segue sozinha
+const AUTO = [['music', 2600], ['track', 3000], ['music', 1800], ['perm', 3800], ['pomo', 2600], ['done', 3000]];
+let autoT = 0, autoK = 0;
+function autoStep() { const [n, ms] = AUTO[autoK++ % AUTO.length]; setScene(n); autoT = setTimeout(autoStep, ms); }
+function autoOn(on) { if (on && !autoT) autoStep(); if (!on && autoT) { clearTimeout(autoT); autoT = 0; } }
+
+const clamp = (x) => Math.max(0, Math.min(1, x));
+const ease = (t) => 1 - Math.pow(1 - t, 3);
+const range = (p, a, b) => clamp((p - a) / (b - a));
+let arrived = false;
+const mobile = () => innerWidth < 860;
+function frame() {
+  const intro = $('intro');
+  const total = intro.offsetHeight - innerHeight;
+  const p = total > 0 ? clamp(-intro.getBoundingClientRect().top / total) : 1;
+  // 1) texto de abertura sai
+  const o = range(p, .03, .12);
+  $('introCopy').style.opacity = 1 - o;
+  $('introCopy').style.transform = `translateY(${-o * 40}px) scale(${1 - o * .06})`;
+  // 2) barra de tarefas do Windows desce e some
+  const tb = ease(range(p, .1, .19));
+  $('taskbar').style.transform = `translateY(${tb * 110}%)`;
+  $('taskbar').style.opacity = 1 - tb;
+  // 3) PÁ: a ilha chega
+  if (p >= .2 && !arrived) { arrived = true; curScene = ''; setScene('music'); pcIn.classList.add('arrived'); }
+  if (p < .17 && arrived) { arrived = false; pcIn.classList.remove('arrived'); autoOn(false); }
+  // 4) o dock sobe
+  const d = ease(range(p, .25, .33));
+  $('dock').style.transform = `translate(-50%, ${(1 - d) * 160}%)`;
+  $('dock').style.opacity = d;
+  // 5) a ilha passa pelos estados conforme você rola
+  const z = ease(range(p, .76, .94));
+  if (arrived && z < .02) {
+    autoOn(false);
+    setScene(p < .37 ? 'music' : p < .5 ? 'track' : p < .63 ? 'perm' : p < .74 ? 'done' : 'music');
+    setCap(p < .26 ? '' : p < .37 ? 'music' : p < .5 ? 'track' : p < .63 ? 'perm' : p < .74 ? 'done' : '');
+  } else if (z >= .02) { setCap(''); autoOn(z > .98); }
+  $('cap').style.opacity = capNow ? 1 : 0;
+  // 6) a tela recua e aparece o download
+  const end = mobile() ? .56 : .64;
+  const sc = 1 - z * (1 - end);
+  pc.style.transform = `translateY(${-z * (mobile() ? 17 : 13)}vh) scale(${sc})`;
+  pc.style.borderRadius = `${(z * 22) / sc}px`;
+  const hc = $('heroCopy');
+  hc.style.opacity = range(p, .84, .97);
+  hc.style.transform = `translateY(${(1 - range(p, .84, .97)) * 40}px)`;
+  hc.classList.toggle('live', p > .9);
+}
+let ticking = false;
+addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(() => { ticking = false; frame(); }); } }, { passive: true });
+addEventListener('resize', frame);
+if (matchMedia('(prefers-reduced-motion: reduce)').matches) { $('intro').style.height = '100vh'; }
+frame();
+setInterval(() => { const d = new Date(); $('tbClock').textContent = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); }, 1000);
 let left = 25 * 60 - 1;
 setInterval(() => { left = left > 0 ? left - 1 : 25 * 60; document.getElementById('pomoT').textContent = `${String(Math.floor(left / 60)).padStart(2, '0')}:${String(left % 60).padStart(2, '0')}`; }, 1000);
 
 // entrada suave
 const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { threshold: .12 });
-document.querySelectorAll('.rise').forEach((el, i) => { el.style.transitionDelay = (el.closest('.hero') ? i * 90 : 0) + 'ms'; io.observe(el); });
+document.querySelectorAll('.rise').forEach((el, i) => { io.observe(el); });
 
 // no celular (quem chega pelo Instagram) não dá pra instalar: o botão copia o link pra abrir no PC
 if (/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)) {
