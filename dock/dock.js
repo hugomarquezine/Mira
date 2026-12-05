@@ -12,7 +12,9 @@ const nodes = new Map(); // key → elemento
 
 /* ------------------------------------------------------- click-through */
 let ignoring = true;
+if (api.onWake) api.onWake(() => { ignoring = true; api.setIgnore(true); });
 document.addEventListener('mousemove', (e) => {
+  window.__lastMove = Date.now();
   const over = !!e.target.closest('.hit');
   if (over === !ignoring) return;
   ignoring = !over;

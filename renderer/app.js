@@ -66,6 +66,7 @@ function overPill(e) {
 // a posição real do mouse manda: um "saiu" falso (a janela foi reposta por cima de tudo, por exemplo)
 // não pode deixar a ilha aberta com os cliques atravessando pra janela de trás
 document.addEventListener('mousemove', (e) => {
+  window.__lastMove = Date.now(); // o main usa pra saber se o mouse está chegando aqui
   const over = overPill(e);
   setIgnore(!over);
   if (over && !S.hovering) pill.dispatchEvent(new MouseEvent('mouseenter'));
@@ -98,6 +99,13 @@ pill.addEventListener('mouseleave', (e) => {
   clearTimeout(enterT);
   clearTimeout(leaveT);
   leaveT = setTimeout(() => { if (!S.hovering && S.mode === 'expanded') setMode('compact'); else updateTuck(); }, 320);
+});
+
+// PC voltou da suspensão: começa do zero (fechada, deixando o mouse passar)
+if (api.onWake) api.onWake(() => {
+  S.hovering = false; ignoring = true; api.setIgnore(true);
+  if (S.mode === 'expanded') setMode('compact');
+  updateTuck();
 });
 
 /* ------------------------------------------------------------------ abas */

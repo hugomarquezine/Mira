@@ -1,3 +1,8 @@
+## Novidades da 1.0.6
+
+- Corrigido: depois de suspender, bloquear ou desligar a tela, a ilha e o dock paravam de responder ao mouse. Agora eles se recuperam sozinhos ao voltar.
+- Se um processo interno travar, o app reinicia ele por conta própria.
+
 ## Novidades da 1.0.5
 - Corrigido: às vezes a ilha abria mas os cliques atravessavam ela (não dava para trocar de aba).
 

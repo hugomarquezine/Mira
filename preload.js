@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld('island', {
   claudeFocus: (id) => ipcRenderer.send('claude-focus', id),
   settings: () => ipcRenderer.invoke('settings-get'),
   setSetting: (key, value) => ipcRenderer.invoke('settings-set', { key, value }),
+  onWake: (fn) => ipcRenderer.on('wake', () => fn()),
 });
 
 contextBridge.exposeInMainWorld('dockApi', {
@@ -21,4 +22,5 @@ contextBridge.exposeInMainWorld('dockApi', {
   menu: (key, action) => ipcRenderer.send('dock-menu', { key, action }),
   sys: (what) => ipcRenderer.send('dock-sys', what),
   onItems: (fn) => ipcRenderer.on('dock-items', (_e, d) => fn(d)),
+  onWake: (fn) => ipcRenderer.on('wake', () => fn()),
 });

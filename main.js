@@ -1,5 +1,5 @@
 // WinIsland — Dynamic Island + Dock para Windows 11
-const { app, BrowserWindow, screen, ipcMain, globalShortcut, shell } = require('electron');
+const { app, BrowserWindow, screen, ipcMain, globalShortcut, shell, powerMonitor } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -61,7 +61,7 @@ const log = (...a) => {
 
 // ================================================================== auxiliar nativo (PowerShell + C#)
 class Helper {
-  constructor() { this.id = 0; this.pending = new Map(); this.ready = null; this.start(); }
+  constructor() { this.id = 0; this.timeouts = 0; this.pending = new Map(); this.ready = null; this.start(); }
   start() {
     this.proc = spawn('powershell.exe', [
       '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
@@ -83,6 +83,7 @@ class Helper {
         const p = this.pending.get(msg.id);
         if (!p) continue;
         this.pending.delete(msg.id);
+        this.timeouts = 0;
         msg.error ? p.reject(new Error(msg.error)) : p.resolve(msg.data);
       }
     });
@@ -100,7 +101,12 @@ class Helper {
     return new Promise((resolve, reject) => {
       this.pending.set(id, { resolve, reject });
       this.proc.stdin.write([id, cmd, ...args].join('|') + '\n');
-      setTimeout(() => { if (this.pending.delete(id)) reject(new Error('timeout ' + cmd)); }, 8000);
+      setTimeout(() => {
+        if (!this.pending.delete(id)) return;
+        reject(new Error('timeout ' + cmd));
+        // depois de suspender o PC o PowerShell às vezes fica vivo mas mudo: reinicia
+        if (++this.timeouts >= 2) { log('helper travado, reiniciando'); this.timeouts = 0; try { this.proc.kill(); } catch {} }
+      }, 8000);
     });
   }
 }
@@ -123,7 +129,11 @@ function overlayWindow(opts) {
   w.webContents.on('console-message', (e) => {
     if (e.level === 'error' || e.level === 'warning') console.log(`[${opts.title} ${e.level}] ${e.message} (${e.sourceId}:${e.lineNumber})`);
   });
-  w.webContents.on('render-process-gone', (_e, d) => console.error(`[${opts.title}] renderer caiu`, d));
+  w.webContents.on('render-process-gone', (_e, d) => {
+    log(`[${opts.title}] renderer caiu`, d.reason);
+    if (!quitting) setTimeout(() => { if (!w.isDestroyed()) w.reload(); }, 1000);
+  });
+  w.on('unresponsive', () => { log(`[${opts.title}] travou, recarregando`); if (!w.isDestroyed()) w.webContents.forcefullyCrashRenderer(); });
   w.once('ready-to-show', () => { if (!fullscreen) w.showInactive(); });
   return w;
 }
@@ -150,6 +160,56 @@ function enforcePlacement() {
   const offDock = want !== null && dock.getBounds().y !== want;
   const offIsl = island && !island.isDestroyed() && island.getBounds().y !== wantI;
   if (offDock || offIsl) { log('janela fora do lugar, recolocando', offDock ? `dock y=${dock.getBounds().y}` : '', offIsl ? 'ilha' : ''); placeWindows(); }
+}
+
+// refaz o "gancho" de mouse do Electron: sem ele a ilha e o dock não percebem o cursor
+// (o Windows derruba ganchos de mouse ao suspender/bloquear, ou se o app demorar a responder)
+function rehookMouse() {
+  const ws = [island, dock].filter((w) => w && !w.isDestroyed());
+  for (const w of ws) w.setIgnoreMouseEvents(true); // tira todas do repasse → o Electron solta o gancho
+  for (const w of ws) applyIgnore(w);               // e põe de volta → gancho novo
+}
+
+// depois de suspender, bloquear a tela ou desligar o monitor: põe tudo de pé de novo
+let recovering = false;
+async function recoverAfterSleep(why) {
+  if (recovering || quitting) return;
+  recovering = true;
+  log('voltando de', why, ': reerguendo janelas, mouse e ajudantes');
+  try {
+    if (mediaProc) { try { mediaProc.kill(); } catch {} } // o exit reinicia
+    for (const w of [island, dock]) {
+      if (!w || w.isDestroyed()) continue;
+      if (!fullscreen) w.showInactive();
+      w.setAlwaysOnTop(true, 'screen-saver'); w.moveTop();
+    }
+    placeWindows();
+    rehookMouse();
+    for (const w of [island, dock]) if (w && !w.isDestroyed()) w.webContents.send('wake');
+    await keepTaskbarHidden();
+  } catch (e) { log('recuperação falhou:', e.message); }
+  recovering = false;
+}
+
+// vigia: se o cursor anda por cima da ilha ou do dock e a página não recebe nenhum movimento,
+// o gancho morreu. Refaz sozinho (no máximo a cada 5 s).
+let lastCursor = null, lastRehook = 0;
+async function watchMouseHook() {
+  if (quitting || fullscreen) return;
+  const pt = screen.getCursorScreenPoint();
+  const moved = lastCursor && (pt.x !== lastCursor.x || pt.y !== lastCursor.y);
+  lastCursor = pt;
+  if (!moved || Date.now() - lastRehook < 5000) return;
+  for (const w of [island, dock]) {
+    if (!w || w.isDestroyed() || !w.isVisible()) continue;
+    const b = w.getBounds();
+    if (pt.x < b.x || pt.x >= b.x + b.width || pt.y < b.y || pt.y >= b.y + b.height) continue;
+    try {
+      const last = await w.webContents.executeJavaScript('window.__lastMove || 0');
+      if (Date.now() - last > 1500) { lastRehook = Date.now(); log('mouse não chega na', w.getTitle() || 'janela', ': refazendo gancho'); rehookMouse(); }
+    } catch {}
+    return;
+  }
 }
 
 function createIsland() {
@@ -731,10 +791,23 @@ async function runSelfTest() {
     await shoot(island, 'tucked-reveal');
     log('[test] ociosa escondida:', tucked, '| encostou no topo -> escondida/modo:', JSON.stringify(back));
     await island.webContents.executeJavaScript(`S.autoHide = false; pill.dispatchEvent(new MouseEvent('mouseleave')); updateTuck(); true`);
-    await wait(500);
+    await wait(500);    // PC voltou da suspensão: reergue tudo e a ilha tem que continuar abrindo no hover
+    await recoverAfterSleep('teste');
+    await wait(600);
+    island.webContents.sendInputEvent({ type: 'mouseMove', x: 230, y: 17 });
+    await wait(800);
+    const afterWake = await island.webContents.executeJavaScript('S.mode');
+    island.webContents.sendInputEvent({ type: 'mouseMove', x: 230, y: 190 });
+    await wait(700);
+    log('[test] depois de acordar: hover =', afterWake, '| saiu =', await island.webContents.executeJavaScript('S.mode'));
   }
   if (dock) {
-    const pos = await dock.webContents.executeJavaScript(`(() => { const b = [...document.querySelectorAll('.app')].find(x => x.classList.contains('multi')) || document.querySelector('.app'); const r = b.getBoundingClientRect(); return [Math.round(r.left + r.width/2), Math.round(r.top + r.height/2)]; })()`);
+    let n = 0;
+    for (let i = 0; i < 20; i++) { n = await dock.webContents.executeJavaScript(`document.querySelectorAll('.app').length`); if (n) break; await wait(250); }
+    log('[test] dock depois de acordar: itens =', n);
+  }
+  if (dock) {
+    const pos = await dock.webContents.executeJavaScript(`(() => { const b = [...document.querySelectorAll('.app')].find(x => x.classList.contains('multi')) || document.querySelector('.app'); if (!b) return [0, 0]; const r = b.getBoundingClientRect(); return [Math.round(r.left + r.width/2), Math.round(r.top + r.height/2)]; })()`);
     dock.webContents.sendInputEvent({ type: 'mouseMove', x: pos[0], y: pos[1] });
     await wait(700);
     await shoot(dock, 'dock-tooltip');
@@ -866,6 +939,10 @@ app.whenReady().then(async () => {
 
   screen.on('display-metrics-changed', () => { placeWindows(); setTimeout(placeWindows, 600); });
   setInterval(enforcePlacement, 1500);
+  setInterval(watchMouseHook, 700);
+  for (const ev of ['resume', 'unlock-screen', 'user-did-become-active']) {
+    powerMonitor.on(ev, () => setTimeout(() => recoverAfterSleep(ev), 2500));
+  }
   screen.on('display-added', placeWindows);
   screen.on('display-removed', placeWindows);
 
