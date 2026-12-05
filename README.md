@@ -1,6 +1,6 @@
 # WinIsland
 
-Dynamic Island + Dock minimalistas para **Windows 11**.
+Dynamic Island + Dock minimalistas para **Windows 11**. Site: **[winisland-app.vercel.app](https://winisland-app.vercel.app)**
 
 - **Ilha:** pílula preta fosca no topo da tela, por cima de qualquer janela. Mostra a música tocando (com capa), Pomodoro, CPU/RAM, e avisa quando o **Claude Code** precisa de você.
 - **Dock:** substitui a barra de tarefas. Mostra seus apps fixados e as janelas abertas de verdade, mais uma bandeja com Wi‑Fi, som e relógio.
