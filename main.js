@@ -141,6 +141,17 @@ function placeWindows() {
   }
 }
 
+// o Windows às vezes empurra a janela do dock pra dentro da área de trabalho (acima da faixa reservada)
+// quando a área muda; aí o dock cobre o rodapé das janelas. Confere e devolve pro lugar.
+function enforcePlacement() {
+  const d = screen.getPrimaryDisplay();
+  const want = dock && !dock.isDestroyed() ? d.bounds.y + d.bounds.height - DOCK.h : null;
+  const wantI = d.bounds.y + ISLAND.top;
+  const offDock = want !== null && dock.getBounds().y !== want;
+  const offIsl = island && !island.isDestroyed() && island.getBounds().y !== wantI;
+  if (offDock || offIsl) { log('janela fora do lugar, recolocando', offDock ? `dock y=${dock.getBounds().y}` : '', offIsl ? 'ilha' : ''); placeWindows(); }
+}
+
 function createIsland() {
   island = overlayWindow({ title: 'island', width: ISLAND.w, height: ISLAND.h });
   island.loadFile(path.join(ROOT, 'renderer', 'index.html'));
@@ -843,7 +854,8 @@ app.whenReady().then(async () => {
     for (const w of [island, dock]) if (w && !w.isDestroyed() && w.isVisible()) { w.setAlwaysOnTop(true, 'screen-saver'); w.moveTop(); }
   }, 4000);
 
-  screen.on('display-metrics-changed', placeWindows);
+  screen.on('display-metrics-changed', () => { placeWindows(); setTimeout(placeWindows, 600); });
+  setInterval(enforcePlacement, 1500);
   screen.on('display-added', placeWindows);
   screen.on('display-removed', placeWindows);
 

@@ -1,3 +1,6 @@
+## Novidades da 1.0.3
+- Corrigido: às vezes o dock ficava mais alto que o normal e cobria o rodapé das janelas.
+
 ## Novidades da 1.0.2
 - Quando não há nada acontecendo (sem música, foco ou Claude), a ilha **some para dentro da borda da tela**. Encoste o mouse no topo, no meio da tela, e ela volta. Dá para desligar em *PC → engrenagem → Sumir quando ociosa*.
 
