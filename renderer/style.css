@@ -65,8 +65,8 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: def
 /* ociosa: sobe para dentro da borda da tela; encostar o mouse no topo traz de volta */
 .pill.tucked { translate: 0 calc(-100% - 48px); }
 .pill.tucked ~ .ear { translate: 0 -14px; }
-.hot { position: absolute; top: 0; left: 50%; width: 240px; height: 6px; margin-left: -120px; z-index: -1; }
-.pill.tucked ~ .hot { z-index: 10; }
+.edge-zone { position: absolute; top: 0; left: 50%; width: 240px; height: 6px; margin-left: -120px; z-index: -1; }
+.pill.tucked ~ .edge-zone { z-index: 10; }
 .ear {
   --half: 95px;
   position: absolute; top: 0; width: 12px; height: 12px; pointer-events: none;

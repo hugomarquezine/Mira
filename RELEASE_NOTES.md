@@ -1,3 +1,6 @@
+## Novidades da 1.0.4
+- Corrigido: com a memória acima de 90%, um retângulo laranja cobria a aba PC.
+
 ## Novidades da 1.0.3
 - Corrigido: às vezes o dock ficava mais alto que o normal e cobria o rodapé das janelas.
 
