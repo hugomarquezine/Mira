@@ -1,3 +1,8 @@
+## Novidades da 1.0.9
+
+- Corrigido: às vezes clicar num app do dock não abria nada. Depois de minimizar, o Windows ainda dizia que a janela estava na frente, e o clique só minimizava de novo. Agora o clique sempre traz a janela de volta.
+- Erros internos da ilha e do dock agora ficam no log, para achar problemas mais rápido.
+
 ## Novidades da 1.0.8
 
 - Cada perfil do Chrome (e do Edge) agora tem o próprio ícone no dock, com o avatar do perfil, igual à barra do Windows. Clicar leva direto às janelas daquele perfil, e o clique do meio abre uma janela nova nele.

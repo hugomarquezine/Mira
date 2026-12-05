@@ -133,7 +133,7 @@ function overlayWindow(opts) {
   w.setAlwaysOnTop(true, 'screen-saver');
   w.setIgnoreMouseEvents(true, { forward: true });
   w.webContents.on('console-message', (e) => {
-    if (e.level === 'error' || e.level === 'warning') console.log(`[${opts.title} ${e.level}] ${e.message} (${e.sourceId}:${e.lineNumber})`);
+    if (e.level === 'error' || e.level === 'warning') log(`[${opts.title} ${e.level}] ${e.message} (${e.sourceId}:${e.lineNumber})`);
   });
   w.webContents.on('render-process-gone', (_e, d) => {
     log(`[${opts.title}] renderer caiu`, d.reason);
@@ -707,8 +707,12 @@ ipcMain.on('dock-click', async (_e, { key, button }) => {
   log('clique no dock:', key, 'botão', button, it ? `(${it.windows.length} janelas)` : '(item não encontrado)');
   if (!it) return;
   if (button === 1 || !it.running) { launch(it); return; }
+  // estado fresco (o de 700 ms atrás pode estar velho) e: janela minimizada nunca conta como "na frente"
+  // (o Windows continua dizendo que ela é a do foco depois de minimizar, e aí o clique só minimizava de novo)
+  try { lastState = await helper.call('state'); } catch {}
   const fg = lastState.fg;
-  const idx = it.windows.findIndex((w) => w.hwnd === fg);
+  const fresh = (lastState.windows || []).find((w) => w.hwnd === fg);
+  const idx = fresh && !fresh.min ? it.windows.findIndex((w) => w.hwnd === fg) : -1;
   try {
     if (idx >= 0 && it.windows.length === 1) log('minimizar →', await helper.call('minimize', fg));
     else {
