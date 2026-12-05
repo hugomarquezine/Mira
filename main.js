@@ -7,15 +7,36 @@ const { spawn } = require('child_process');
 
 const TEST = process.env.WINISLAND_TEST === '1';
 const ROOT = __dirname;
+// instalado, o app fica dentro de app.asar; scripts que o PowerShell/Node executam ficam desempacotados ao lado
+const SCRIPTS = path.join(ROOT.replace(/app\.asar$/, 'app.asar.unpacked'), 'scripts');
+const DATA_DIR = path.join(app.getPath('appData'), 'WinIsland');
 
 // ------------------------------------------------------------------ config
 const CONFIG = (() => {
   const def = { island: true, dock: true, hideTaskbar: true, claudeMonitor: true, claudeSound: true, claudeDoneAlerts: true };
-  try { return { ...def, ...JSON.parse(fs.readFileSync(path.join(ROOT, 'config.json'), 'utf8')) }; }
-  catch { return def; }
+  // config.json do projeto e, por cima, %APPDATA%\WinIsland\config.json (no app instalado é o único editável)
+  let cfg = { ...def };
+  for (const f of [path.join(ROOT, 'config.json'), path.join(DATA_DIR, 'config.json')]) {
+    try { cfg = { ...cfg, ...JSON.parse(fs.readFileSync(f, 'utf8')) }; } catch {}
+  }
+  return cfg;
 })();
 
 if (process.env.WINISLAND_SOFTWARE === '1') app.disableHardwareAcceleration();
+
+// chamado pelo desinstalador: desliga avisos do Claude, tira do início do Windows e devolve a barra
+if (process.argv.includes('--cleanup')) {
+  try { const h = require('./scripts/claude-hooks-install.js'); if (h.status()) h.remove(); } catch {}
+  try { fs.unlinkSync(path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup', 'WinIsland.lnk')); } catch {}
+  if (fs.existsSync(path.join(DATA_DIR, 'taskbar-state.json'))) {
+    try {
+      require('child_process').spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
+        path.join(SCRIPTS, 'restore-taskbar.ps1'), '-StateDir', DATA_DIR], { windowsHide: true, timeout: 20000 });
+    } catch {}
+  }
+  app.exit(0);
+  process.exit(0);
+}
 
 if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
 
@@ -44,7 +65,7 @@ class Helper {
   start() {
     this.proc = spawn('powershell.exe', [
       '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
-      '-File', path.join(ROOT, 'scripts', 'win-helper.ps1'), '-SelfPid', String(process.pid),
+      '-File', path.join(SCRIPTS, 'win-helper.ps1'), '-SelfPid', String(process.pid),
     ], { windowsHide: true });
     let buf = '';
     let resolveReady;
@@ -152,7 +173,7 @@ function setFullscreen(on) {
 // ================================================================== mídia
 function startMediaWatcher() {
   mediaProc = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File',
-    path.join(ROOT, 'scripts', 'media-watcher.ps1')], { windowsHide: true });
+    path.join(SCRIPTS, 'media-watcher.ps1')], { windowsHide: true });
   let buf = '';
   mediaProc.stdout.setEncoding('utf8');
   mediaProc.stdout.on('data', (chunk) => {
@@ -336,7 +357,7 @@ async function takeTaskbar() {
   fs.writeFileSync(STATE_FILE, JSON.stringify({ origAutoHide: orig, pid: process.pid, at: new Date().toISOString() }));
 
   // vigia separado: se o WinIsland morrer de qualquer jeito, devolve a barra do Windows
-  const wd = spawn(process.execPath, [path.join(ROOT, 'scripts', 'watchdog.js'), String(process.pid), STATE_DIR], {
+  const wd = spawn(process.execPath, [path.join(SCRIPTS, 'watchdog.js'), String(process.pid), STATE_DIR], {
     detached: true, stdio: 'ignore', windowsHide: true,
     env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
   });
@@ -582,7 +603,7 @@ ipcMain.on('dock-sys', (_e, what) => { if (SYS[what]) SYS[what]().catch(() => {}
 
 // ================================================================== modo teste
 async function runSelfTest() {
-  const outDir = path.join(ROOT, 'test_output');
+  const outDir = app.isPackaged ? path.join(DATA_DIR, 'test_output') : path.join(ROOT, 'test_output');
   fs.mkdirSync(outDir, { recursive: true });
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const shoot = async (w, name) => fs.writeFileSync(path.join(outDir, `${name}.png`), (await w.capturePage()).toPNG());
@@ -619,7 +640,7 @@ async function runSelfTest() {
 
     // monitor do Claude: o hook de verdade (stdin → HTTP) + a máquina de estados + o desenho
     const hookRun = (obj) => new Promise((resolve) => {
-      const p = spawn(process.execPath, [path.join(ROOT, 'scripts', 'claude-hook.mjs')], {
+      const p = spawn(process.execPath, [path.join(SCRIPTS, 'claude-hook.mjs')], {
         env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', CLAUDE_CODE_ENTRYPOINT: 'cli' }, windowsHide: true,
       });
       let out = ''; p.stdout.on('data', (d) => { out += d; });
@@ -748,7 +769,8 @@ function setStartup(on) {
   if (!on) { try { fs.unlinkSync(STARTUP_LNK); } catch {} return startupOn(); }
   fs.mkdirSync(path.dirname(STARTUP_LNK), { recursive: true });
   const ok = shell.writeShortcutLink(STARTUP_LNK, 'create', {
-    target: process.execPath, args: `"${ROOT}" --autostart`, cwd: ROOT,
+    target: process.execPath, args: app.isPackaged ? '--autostart' : `"${ROOT}" --autostart`,
+    cwd: app.isPackaged ? path.dirname(process.execPath) : ROOT,
     description: 'WinIsland — Dynamic Island + Dock para Windows', icon: process.execPath, iconIndex: 0,
   });
   if (!ok) throw new Error('não consegui criar o atalho de inicialização');
@@ -772,7 +794,7 @@ function refreshStartupLink() {
   if (!startupOn()) return;
   try {
     const cur = shell.readShortcutLink(STARTUP_LNK);
-    if (cur.target !== process.execPath || !String(cur.args || '').includes(ROOT)) setStartup(true);
+    if (cur.target !== process.execPath || (!app.isPackaged && !String(cur.args || '').includes(ROOT))) setStartup(true);
   } catch {}
 }
 

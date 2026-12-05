@@ -1,0 +1,13 @@
+## Instalar
+1. Baixe o **`WinIsland-Setup-…exe`** aqui embaixo, em *Assets*.
+2. Abra o arquivo. A instalação é só pro seu usuário (não pede administrador) e a ilha abre sozinha no final.
+3. O Windows pode mostrar **"O Windows protegeu o computador"**, porque o instalador ainda não tem assinatura digital paga. Clique em **Mais informações → Executar assim mesmo**.
+
+## O que vem
+- **Ilha** no topo da tela: música tocando com capa e controles, Pomodoro, CPU/RAM e notificações.
+- **Dock** no lugar da barra de tarefas, com seus apps fixados e as janelas abertas.
+- **Monitor do Claude Code**: um bonequinho avisa quando um agente pede permissão, faz uma pergunta ou termina. Ligue em *PC → engrenagem → Avisos do Claude Code*.
+- **Iniciar com o Windows**: também em *PC → engrenagem*.
+
+Fechar: `Ctrl+Shift+Q`. A barra do Windows volta sozinha (inclusive ao desinstalar).
+Desinstalar: Configurações → Aplicativos → WinIsland.

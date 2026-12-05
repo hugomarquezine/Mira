@@ -15,7 +15,12 @@ Dynamic Island + Dock minimalistas para **Windows 11**.
 </p>
 <p align="center"><img src="docs/dock.png" width="440" alt="Dock" /></p>
 
-## Instalar
+## Baixar (mais fácil)
+**[⬇ Baixar o instalador (WinIsland-Setup.exe)](https://github.com/hugomarquezine/WinIsland/releases/latest)**: abra, e a ilha aparece. Não precisa instalar mais nada.
+
+O Windows pode avisar **"O Windows protegeu o computador"**, porque o instalador não tem assinatura digital paga. Clique em **Mais informações → Executar assim mesmo**. Para desinstalar: Configurações → Aplicativos → WinIsland (a barra do Windows volta ao normal e os avisos do Claude são desligados).
+
+## Rodar pelo código
 Precisa do **Windows 10/11** e do **[Node.js](https://nodejs.org) 18 ou mais novo**.
 
 ```powershell
@@ -97,6 +102,8 @@ Como funciona: hooks do Claude Code em `~/.claude/settings.json` chamam `scripts
 - `scripts/win-helper.ps1` + `WinNative.cs`: ponte nativa (lista de janelas estilo Alt+Tab, ícones, ativar/minimizar/fechar, teclas de mídia, tela cheia, barra do Windows, reserva de espaço via AppBar).
 - `scripts/media-watcher.ps1`: mídia do Windows (`GlobalSystemMediaTransportControls`) a cada 2s, com posição/duração.
 - `scripts/watchdog.js`: o vigia da barra.
+- `npm run dist`: gera o instalador em `dist/` (electron-builder + NSIS). Uma tag `v*` no GitHub faz o mesmo na nuvem e publica a Release (`.github/workflows/instalador.yml`).
+- No app instalado, ajustes extras do `config.json` vão em `%APPDATA%\WinIsland\config.json`.
 - `npm test`: abre em modo teste, salva PNG de cada estado em `test_output/` (inclusive a tela inteira em `desktop.png`), simula mouse na ilha e no dock, e fecha devolvendo a barra.
 - GPU ligada (animações suaves). Para forçar renderização por software: `set WINISLAND_SOFTWARE=1`.
 

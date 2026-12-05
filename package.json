@@ -7,10 +7,61 @@
   "private": true,
   "scripts": {
     "start": "electron .",
-    "test": "node scripts/run-test.js"
+    "test": "node scripts/run-test.js",
+    "dist": "electron-builder --win --x64 --publish never"
   },
   "devDependencies": {
-    "electron": "^45.6.1"
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "author": "hugomarquezine",
+  "homepage": "https://github.com/hugomarquezine/WinIsland",
+  "build": {
+    "appId": "com.winisland.app",
+    "productName": "WinIsland",
+    "copyright": "MIT",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "config.json",
+      "package.json",
+      "renderer/**",
+      "dock/**",
+      "scripts/**",
+      "!scripts/run-test.js"
+    ],
+    "asarUnpack": [
+      "scripts/**"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "runAfterFinish": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "WinIsland",
+      "include": "build/installer.nsh",
+      "artifactName": "WinIsland-Setup-${version}.exe",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "uninstallDisplayName": "WinIsland",
+      "deleteAppDataOnUninstall": false
+    }
+  }
 }

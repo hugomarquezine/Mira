@@ -8,8 +8,10 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 
 const SETTINGS = path.join(os.homedir(), '.claude', 'settings.json');
-const HOOK = path.join(__dirname, 'claude-hook.mjs').replace(/\\/g, '/');
-const isOurs = (h) => h && typeof h.command === 'string' && h.command.includes('claude-hook.mjs')
+// instalado: __dirname aponta para dentro do app.asar; o arquivo de verdade está em app.asar.unpacked
+const HOOK_DIR = __dirname.replace(/app\.asar(?=[\\/]|$)/, 'app.asar.unpacked');
+const HOOK = path.join(HOOK_DIR, 'claude-hook.mjs').replace(/\\/g, '/');
+const isOurs = (h) => h && typeof h.command === 'string' && /claude-hook\.(mjs|cmd)/.test(h.command)
   && (h.command.includes(HOOK) || /winisland/i.test(h.command));
 
 // evento → matcher (null = evento sem matcher)
@@ -34,7 +36,22 @@ function findNode() {
     const first = out.split(/\r?\n/).find((l) => /node\.exe$/i.test(l.trim()));
     if (first) return first.trim();
   } catch {}
-  throw new Error('Node.js não encontrado no PATH');
+  return null;
+}
+// sem Node instalado (app instalado pelo Setup): o próprio WinIsland.exe roda o hook em modo Node, via um .cmd
+function hookCommand() {
+  const node = findNode();
+  if (node) return `"${node.replace(/\\/g, '/')}" "${HOOK}"`;
+  const dir = path.join(process.env.APPDATA || os.homedir(), 'WinIsland');
+  const cmdFile = path.join(dir, 'claude-hook.cmd');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(cmdFile, [
+    '@echo off',
+    'set ELECTRON_RUN_AS_NODE=1',
+    `"${process.execPath}" "${HOOK.replace(/\//g, '\\')}"`,
+    'exit /b 0', '',
+  ].join('\r\n'));
+  return `"${cmdFile.replace(/\\/g, '/')}"`;
 }
 
 function read() {
@@ -67,7 +84,7 @@ function apply(install) {
     if (kept.length) settings.hooks[ev] = kept; else delete settings.hooks[ev];
   }
   if (install) {
-    const cmd = `"${findNode().replace(/\\/g, '/')}" "${HOOK}"`;
+    const cmd = hookCommand();
     for (const [ev, matcher] of Object.entries(EVENTS)) {
       const group = { hooks: [{ type: 'command', command: cmd, timeout: 5, async: true }] };
       if (matcher) group.matcher = matcher;
