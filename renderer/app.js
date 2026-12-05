@@ -55,13 +55,28 @@ function restingMode() { return S.hovering ? 'expanded' : 'compact'; }
 
 /* --------------------------------------------- hover + click-through */
 let enterT = 0, leaveT = 0;
+// só avisa o main quando muda (true = cliques atravessam a ilha)
+let ignoring = true;
+function setIgnore(v) { if (v === ignoring) return; ignoring = v; api.setIgnore(v); }
+function overPill(e) {
+  if (pill.classList.contains('tucked')) return false;
+  const r = pill.getBoundingClientRect();
+  return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+}
+// a posição real do mouse manda: um "saiu" falso (a janela foi reposta por cima de tudo, por exemplo)
+// não pode deixar a ilha aberta com os cliques atravessando pra janela de trás
+document.addEventListener('mousemove', (e) => {
+  const over = overPill(e);
+  setIgnore(!over);
+  if (over && !S.hovering) pill.dispatchEvent(new MouseEvent('mouseenter'));
+});
 // faixa fininha no topo: quando a ilha está escondida, encostar o mouse ali traz ela de volta
 $('hot').addEventListener('mouseenter', () => {
   if (!pill.classList.contains('tucked')) return;
   pill.dispatchEvent(new MouseEvent('mouseenter'));
 });
 pill.addEventListener('mouseenter', () => {
-  api.setIgnore(false);
+  setIgnore(false);
   S.hovering = true;
   updateTuck();
   clearTimeout(leaveT);
@@ -76,8 +91,9 @@ pill.addEventListener('mousedown', () => {
   if (S.mode === 'notify' && S.notifClaude) { api.claudeFocus && api.claudeFocus(S.notifClaude); return; }
   if (S.mode === 'compact') { clearTimeout(enterT); if (claudeAlerts().length) setTab('claude'); setMode('expanded'); }
 });
-pill.addEventListener('mouseleave', () => {
-  api.setIgnore(true);
+pill.addEventListener('mouseleave', (e) => {
+  if (e.isTrusted && overPill(e)) return; // ainda está em cima: evento falso
+  setIgnore(true);
   S.hovering = false;
   clearTimeout(enterT);
   clearTimeout(leaveT);

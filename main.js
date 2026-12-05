@@ -164,10 +164,20 @@ function createDock() {
 
 function windowOf(e) { return BrowserWindow.fromWebContents(e.sender); }
 
+// estado de "atravessar o mouse" de cada janela. O Electron às vezes perde o repasse do mouse
+// (depois de esconder/mostrar a janela, por exemplo): aí a ilha para de abrir no hover e de
+// trocar de aba. Guardamos o estado e reaplicamos de tempos em tempos.
+const ignoreState = new WeakMap();
+function applyIgnore(w) {
+  if (!w || w.isDestroyed()) return;
+  const ignore = ignoreState.has(w) ? ignoreState.get(w) : true;
+  ignore ? w.setIgnoreMouseEvents(true, { forward: true }) : w.setIgnoreMouseEvents(false);
+}
 ipcMain.on('set-ignore', (e, ignore) => {
   const w = windowOf(e);
   if (!w || w.isDestroyed()) return;
-  ignore ? w.setIgnoreMouseEvents(true, { forward: true }) : w.setIgnoreMouseEvents(false);
+  ignoreState.set(w, !!ignore);
+  applyIgnore(w);
 });
 ipcMain.on('quit', () => app.quit());
 
@@ -177,7 +187,7 @@ function setFullscreen(on) {
   fullscreen = on;
   for (const w of [island, dock]) {
     if (!w || w.isDestroyed()) continue;
-    on ? w.hide() : w.showInactive();
+    if (on) w.hide(); else { w.showInactive(); applyIgnore(w); }
   }
 }
 
@@ -835,7 +845,7 @@ function refreshStartupLink() {
 // ================================================================== ciclo de vida
 // abriu de novo com a ilha já aberta: em vez de não fazer nada, avisa na própria ilha
 app.on('second-instance', () => {
-  for (const w of [island, dock]) if (w && !w.isDestroyed()) { w.showInactive(); w.moveTop(); }
+  for (const w of [island, dock]) if (w && !w.isDestroyed()) { w.showInactive(); w.moveTop(); applyIgnore(w); }
   send(island, 'notify', { icon: 'i-check', title: 'WinIsland já está aberta', sub: 'Ctrl+Shift+Q para fechar', color: 'green' });
 });
 
@@ -851,7 +861,7 @@ app.whenReady().then(async () => {
 
   setInterval(pollWindows, 700);
   setInterval(() => { // reafirma "sempre no topo" (o Windows às vezes passa janelas na frente)
-    for (const w of [island, dock]) if (w && !w.isDestroyed() && w.isVisible()) { w.setAlwaysOnTop(true, 'screen-saver'); w.moveTop(); }
+    for (const w of [island, dock]) if (w && !w.isDestroyed() && w.isVisible()) { w.setAlwaysOnTop(true, 'screen-saver'); w.moveTop(); if (ignoreState.get(w) !== false) applyIgnore(w); }
   }, 4000);
 
   screen.on('display-metrics-changed', () => { placeWindows(); setTimeout(placeWindows, 600); });

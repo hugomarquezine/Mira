@@ -1,3 +1,6 @@
+## Novidades da 1.0.5
+- Corrigido: às vezes a ilha abria mas os cliques atravessavam ela (não dava para trocar de aba).
+
 ## Novidades da 1.0.4
 - Corrigido: com a memória acima de 90%, um retângulo laranja cobria a aba PC.
 
