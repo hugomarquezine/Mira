@@ -1,3 +1,9 @@
+## Novidades da 1.0.7
+
+- Corrigido: em PCs com "modern standby", desligar a tela ou deixar o PC parado travava a ilha e o dock, porque o Windows não avisava que tinha voltado. Agora o app percebe sozinho quando ficou congelado ou quando você volta depois de um tempo parado, e se recupera.
+- Se a ilha ou o dock param de responder, recarregam sozinhos.
+- Novo atalho Ctrl+Shift+R: recarrega a ilha e o dock na hora, se algo ainda ficar estranho.
+
 ## Novidades da 1.0.6
 
 - Corrigido: depois de suspender, bloquear ou desligar a tela, a ilha e o dock paravam de responder ao mouse. Agora eles se recuperam sozinhos ao voltar.

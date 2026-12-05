@@ -1,7 +1,7 @@
 {
   "name": "winisland",
   "productName": "WinIsland",
-  "version": "1.0.6",
+  "version": "1.0.7",
   "description": "Dynamic Island + Dock minimalistas para Windows 11",
   "main": "main.js",
   "private": true,

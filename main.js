@@ -11,6 +11,12 @@ const ROOT = __dirname;
 const SCRIPTS = path.join(ROOT.replace(/app\.asar$/, 'app.asar.unpacked'), 'scripts');
 const DATA_DIR = path.join(app.getPath('appData'), 'WinIsland');
 
+// com a tela desligada o Chromium acha que as janelas estão "tapadas" e para de desenhá-las;
+// em janelas transparentes sempre-no-topo ele às vezes não volta mais. Desliga essa conta.
+app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
+app.commandLine.appendSwitch('disable-renderer-backgrounding');
+app.commandLine.appendSwitch('disable-background-timer-throttling');
+
 // ------------------------------------------------------------------ config
 const CONFIG = (() => {
   const def = { island: true, dock: true, hideTaskbar: true, claudeMonitor: true, claudeSound: true, claudeDoneAlerts: true, autoHide: true };
@@ -185,10 +191,44 @@ async function recoverAfterSleep(why) {
     }
     placeWindows();
     rehookMouse();
-    for (const w of [island, dock]) if (w && !w.isDestroyed()) w.webContents.send('wake');
+    for (const w of [island, dock]) if (w && !w.isDestroyed()) { w.webContents.send('wake'); w.webContents.invalidate(); }
     await keepTaskbarHidden();
   } catch (e) { log('recuperação falhou:', e.message); }
   recovering = false;
+}
+
+// vigia de pausa: no "modern standby" o Windows congela o app sem mandar aviso de suspender/voltar.
+// Um relógio que pula muito entre duas batidas = o PC dormiu → recupera.
+// E se o usuário ficou parado muito tempo (tela apagou) e voltou a mexer, recupera também.
+let lastBeat = Date.now(), maxIdle = 0;
+function watchPause() {
+  const now = Date.now(), gap = now - lastBeat;
+  lastBeat = now;
+  if (gap > 8000) { maxIdle = 0; setTimeout(() => recoverAfterSleep(`pausa de ${Math.round(gap / 1000)} s`), 1500); return; }
+  const idle = powerMonitor.getSystemIdleTime();
+  if (idle >= maxIdle) { maxIdle = idle; return; }
+  if (maxIdle >= 120 && idle < 5) setTimeout(() => recoverAfterSleep(`volta depois de ${Math.round(maxIdle / 60)} min parado`), 1500);
+  maxIdle = idle;
+}
+
+// vigia das páginas: se a ilha ou o dock param de responder, recarrega
+const silent = new WeakMap();
+async function watchRenderers() {
+  if (quitting) return;
+  for (const w of [island, dock]) {
+    if (!w || w.isDestroyed() || w.webContents.isLoading()) continue;
+    const ok = await Promise.race([w.webContents.executeJavaScript('1').then(() => true, () => false), new Promise((r) => setTimeout(() => r(false), 4000))]);
+    const n = ok ? 0 : (silent.get(w) || 0) + 1;
+    silent.set(w, n);
+    if (n >= 2) { silent.set(w, 0); log(`[${w.getTitle()}] página muda, recarregando`); w.webContents.reload(); }
+  }
+}
+
+// botão de pânico: Ctrl+Shift+R recarrega tudo
+function hardRecover() {
+  log('Ctrl+Shift+R: recarregando ilha e dock');
+  for (const w of [island, dock]) if (w && !w.isDestroyed()) w.webContents.reload();
+  setTimeout(() => recoverAfterSleep('Ctrl+Shift+R'), 1500);
 }
 
 // vigia: se o cursor anda por cima da ilha ou do dock e a página não recebe nenhum movimento,
@@ -943,6 +983,9 @@ app.whenReady().then(async () => {
   for (const ev of ['resume', 'unlock-screen', 'user-did-become-active']) {
     powerMonitor.on(ev, () => setTimeout(() => recoverAfterSleep(ev), 2500));
   }
+  for (const ev of ['suspend', 'lock-screen']) powerMonitor.on(ev, () => log('windows:', ev));
+  setInterval(watchPause, 2000);
+  setInterval(watchRenderers, 5000);
   screen.on('display-added', placeWindows);
   screen.on('display-removed', placeWindows);
 
@@ -955,6 +998,7 @@ app.whenReady().then(async () => {
     console.warn('Atalho Ctrl+Shift+I indisponível (outro app está usando).');
   }
   globalShortcut.register('CommandOrControl+Shift+Q', () => app.quit());
+  globalShortcut.register('CommandOrControl+Shift+R', hardRecover);
   if (CONFIG.claudeMonitor) globalShortcut.register('CommandOrControl+Shift+C', claudeDemo);
 
   if (TEST) (island || dock).webContents.once('did-finish-load', runSelfTest);
