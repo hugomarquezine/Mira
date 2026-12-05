@@ -6,3 +6,4 @@ GUIA_GRAVACAO_VIDEO_*.md
 dist/
 docs/.vercel/
 .vercel/
+site/
