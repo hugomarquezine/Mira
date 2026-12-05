@@ -2,6 +2,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('island', {
   setIgnore: (ignore) => ipcRenderer.send('set-ignore', !!ignore),
+  hitRects: (r) => ipcRenderer.send('hit-rects', r),
   media: (cmd) => ipcRenderer.send('media-cmd', cmd),
   quit: () => ipcRenderer.send('quit'),
   onMedia: (fn) => ipcRenderer.on('media', (_e, d) => fn(d)),
@@ -17,6 +18,7 @@ contextBridge.exposeInMainWorld('island', {
 
 contextBridge.exposeInMainWorld('dockApi', {
   setIgnore: (ignore) => ipcRenderer.send('set-ignore', !!ignore),
+  hitRects: (r) => ipcRenderer.send('hit-rects', r),
   click: (key, button) => ipcRenderer.send('dock-click', { key, button }),
   windowAction: (hwnd, action) => ipcRenderer.send('dock-window', { hwnd, action }),
   menu: (key, action) => ipcRenderer.send('dock-menu', { key, action }),

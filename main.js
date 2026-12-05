@@ -186,7 +186,8 @@ async function recoverAfterSleep(why) {
     if (mediaProc && why !== 'tela cheia') { try { mediaProc.kill(); } catch {} } // o exit reinicia
     for (const w of [island, dock]) {
       if (!w || w.isDestroyed()) continue;
-      if (!fullscreen) w.showInactive();
+      if (fullscreen) continue;
+      if (!w.isVisible()) w.showInactive(); // mostrar de novo uma janela já visível estraga o clique
       w.setAlwaysOnTop(true, 'screen-saver'); w.moveTop();
     }
     placeWindows();
@@ -273,6 +274,25 @@ function applyIgnore(w) {
   const ignore = ignoreState.has(w) ? ignoreState.get(w) : true;
   ignore ? w.setIgnoreMouseEvents(true, { forward: true }) : w.setIgnoreMouseEvents(false);
 }
+// o main vigia o cursor e decide sozinho: em cima de uma parte clicável → janela pega o clique.
+// Não depende do gancho de mouse do Windows, que cai depois de tela cheia, suspensão ou PC pesado.
+const hitRects = new WeakMap();
+ipcMain.on('hit-rects', (e, rects) => { const w = windowOf(e); if (w && Array.isArray(rects)) hitRects.set(w, rects); });
+function cursorGate() {
+  if (quitting || fullscreen) return;
+  const pt = screen.getCursorScreenPoint();
+  for (const w of [island, dock]) {
+    if (!w || w.isDestroyed() || !w.isVisible()) continue;
+    const rects = hitRects.get(w);
+    if (!rects) continue;
+    const b = w.getBounds(), x = pt.x - b.x, y = pt.y - b.y;
+    const inside = rects.some((r) => x >= r[0] && x < r[2] && y >= r[1] && y < r[3]);
+    const solid = ignoreState.get(w) === false;
+    if (inside && !solid) { ignoreState.set(w, false); applyIgnore(w); }
+    else if (!inside && solid) { ignoreState.set(w, true); applyIgnore(w); }
+  }
+}
+
 ipcMain.on('set-ignore', (e, ignore) => {
   const w = windowOf(e);
   if (!w || w.isDestroyed()) return;
@@ -286,9 +306,12 @@ function setFullscreen(on) {
   if (on === fullscreen) return;
   fullscreen = on;
   log(on ? 'tela cheia: escondendo' : 'saiu da tela cheia: voltando');
+  // não esconde a janela (hide/show faz o Windows engolir o "apertar" do clique depois):
+  // só fica invisível, deixa o mouse passar e sai do topo
   for (const w of [island, dock]) {
     if (!w || w.isDestroyed()) continue;
-    if (on) w.hide(); else { w.showInactive(); applyIgnore(w); }
+    if (on) { w.setOpacity(0); w.setIgnoreMouseEvents(true); w.setAlwaysOnTop(false); }
+    else { w.setAlwaysOnTop(true, 'screen-saver'); w.moveTop(); w.setOpacity(1); applyIgnore(w); }
   }
   // ao voltar, refaz tudo como depois de suspender: topo, lugar, gancho do mouse e estado das páginas
   if (!on) setTimeout(() => recoverAfterSleep('tela cheia'), 400);
@@ -998,12 +1021,13 @@ app.whenReady().then(async () => {
 
   setInterval(pollWindows, 700);
   setInterval(() => { // reafirma "sempre no topo" (o Windows às vezes passa janelas na frente)
-    for (const w of [island, dock]) if (w && !w.isDestroyed() && w.isVisible()) { w.setAlwaysOnTop(true, 'screen-saver'); w.moveTop(); if (ignoreState.get(w) !== false) applyIgnore(w); }
+    if (!fullscreen) for (const w of [island, dock]) if (w && !w.isDestroyed() && w.isVisible()) { w.setAlwaysOnTop(true, 'screen-saver'); w.moveTop(); if (ignoreState.get(w) !== false) applyIgnore(w); }
   }, 4000);
 
   screen.on('display-metrics-changed', () => { placeWindows(); setTimeout(placeWindows, 600); });
   setInterval(enforcePlacement, 1500);
   setInterval(watchMouseHook, 700);
+  setInterval(cursorGate, 50);
   for (const ev of ['resume', 'unlock-screen', 'user-did-become-active']) {
     powerMonitor.on(ev, () => setTimeout(() => recoverAfterSleep(ev), 2500));
   }

@@ -21,6 +21,16 @@ document.addEventListener('mousemove', (e) => {
   api.setIgnore(ignoring);
   if (!over) scheduleMenuClose();
 });
+// partes clicáveis → main (ele vigia o cursor e libera o clique mesmo sem o gancho de mouse)
+let lastHit = '';
+setInterval(() => {
+  if (!api.hitRects) return;
+  const els = [...document.querySelectorAll('.hit'), ...document.querySelectorAll('.menu.show')];
+  const rs = els.map((el) => el.getBoundingClientRect()).filter((r) => r.width && r.height)
+    .map((r) => [Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom)]);
+  const hit = JSON.stringify(rs);
+  if (hit !== lastHit) { lastHit = hit; api.hitRects(rs); }
+}, 100);
 document.addEventListener('mouseleave', () => { ignoring = true; api.setIgnore(true); hideTip(); scheduleMenuClose(); });
 
 /* ------------------------------------------------------- tooltip */

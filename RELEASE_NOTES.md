@@ -1,3 +1,8 @@
+## Novidades da 1.0.10
+
+- Corrigido de vez: depois de sair da tela cheia (YouTube, jogo) o dock parava de abrir apps. Na tela cheia, a ilha e o dock agora só ficam invisíveis em vez de serem fechados e reabertos, que era o que fazia o Windows perder o clique.
+- A ilha e o dock não dependem mais do "gancho de mouse" do Windows para saber quando o cursor está em cima deles. O próprio app vigia o cursor, então eles continuam clicáveis mesmo quando o Windows derruba esse gancho.
+
 ## Novidades da 1.0.9
 
 - Corrigido: às vezes clicar num app do dock não abria nada. Depois de minimizar, o Windows ainda dizia que a janela estava na frente, e o clique só minimizava de novo. Agora o clique sempre traz a janela de volta.

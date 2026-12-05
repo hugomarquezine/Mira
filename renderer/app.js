@@ -101,6 +101,17 @@ pill.addEventListener('mouseleave', (e) => {
   leaveT = setTimeout(() => { if (!S.hovering && S.mode === 'expanded') setMode('compact'); else updateTuck(); }, 320);
 });
 
+// conta pro main onde estão as partes clicáveis: ele mesmo vigia o cursor e libera o clique,
+// sem depender do gancho de mouse do Windows (que cai em tela cheia, suspensão etc.)
+let lastHit = '';
+setInterval(() => {
+  if (!api.hitRects) return;
+  const el = pill.classList.contains('tucked') ? $('hot') : pill;
+  const r = el.getBoundingClientRect();
+  const hit = JSON.stringify([[Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom)]]);
+  if (hit !== lastHit) { lastHit = hit; api.hitRects(JSON.parse(hit)); }
+}, 100);
+
 // PC voltou da suspensão: começa do zero (fechada, deixando o mouse passar)
 if (api.onWake) api.onWake(() => {
   S.hovering = false; ignoring = true; api.setIgnore(true);
