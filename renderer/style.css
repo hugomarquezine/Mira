@@ -39,7 +39,9 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: def
   transform: translateX(-50%);
   background: var(--bg);
   border: 1px solid var(--edge);
-  border-radius: 17px;
+  border-top: 0;
+  border-radius: 0 0 17px 17px;
+  transform-origin: 50% 0;
   box-shadow:
     0 10px 30px -6px rgba(0, 0, 0, 0.45),
     0 2px 8px rgba(0, 0, 0, 0.25),
@@ -53,10 +55,22 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: def
 }
 .pill { contain: layout paint; }
 .pill.expanded {
-  width: 390px; height: 124px; border-radius: 28px;
+  width: 390px; height: 124px; border-radius: 0 0 28px 28px;
   box-shadow: 0 18px 44px -10px rgba(0,0,0,.55), 0 4px 14px rgba(0,0,0,.3), inset 0 1px 0 rgba(255,255,255,.03);
 }
-.pill.notify   { width: 320px; height: 58px;  border-radius: 29px; }
+.pill.notify   { width: 320px; height: 58px;  border-radius: 0 0 26px 26px; }
+
+/* orelhas: curvas côncavas que fundem a pílula com a borda de cima da tela (notch) */
+.ear {
+  --half: 95px;
+  position: absolute; top: 0; width: 12px; height: 12px; pointer-events: none;
+  transition: left var(--dur) var(--spring);
+}
+.ear.l { left: calc(50% - var(--half) - 11px); background: radial-gradient(circle at 0 100%, transparent 11.4px, var(--bg) 12px); }
+.ear.r { left: calc(50% + var(--half) - 1px);  background: radial-gradient(circle at 100% 100%, transparent 11.4px, var(--bg) 12px); }
+.pill.compact.claude-alert ~ .ear { --half: 107px; }
+.pill.expanded ~ .ear { --half: 195px; }
+.pill.notify   ~ .ear { --half: 160px; }
 .pill.pulse    { animation: pulse 520ms var(--spring); }
 @keyframes pulse { 0% { transform: translateX(-50%) scale(1); } 40% { transform: translateX(-50%) scale(1.035); } 100% { transform: translateX(-50%) scale(1); } }
 

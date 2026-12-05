@@ -41,7 +41,7 @@ if (process.argv.includes('--cleanup')) {
 if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
 
 // tamanhos (DIP)
-const ISLAND = { w: 460, h: 200, top: 6 };
+const ISLAND = { w: 460, h: 200, top: 0 };
 const DOCK = { h: 420, reserve: 64 };   // janela do dock / faixa reservada embaixo (maximizadas param acima dela)
 
 let island = null;

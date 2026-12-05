@@ -1,3 +1,6 @@
+## Novidades da 1.0.1
+- A ilha agora fica **colada no topo da tela**, com cantos curvos que se fundem à borda (estilo notch).
+
 ## Instalar
 1. Baixe o **`WinIsland-Setup-…exe`** aqui embaixo, em *Assets*.
 2. Abra o arquivo. A instalação é só pro seu usuário (não pede administrador) e a ilha abre sozinha no final.
