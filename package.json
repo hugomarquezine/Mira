@@ -1,0 +1,16 @@
+{
+  "name": "winisland",
+  "productName": "WinIsland",
+  "version": "1.0.0",
+  "description": "Dynamic Island + Dock minimalistas para Windows 11",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "test": "node scripts/run-test.js"
+  },
+  "devDependencies": {
+    "electron": "^45.6.1"
+  },
+  "license": "MIT"
+}

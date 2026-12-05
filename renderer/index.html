@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'" />
+<title>WinIsland</title>
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+<!-- ícones (traço fino, estilo Lucide) -->
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></symbol>
+    <symbol id="i-prev" viewBox="0 0 24 24"><path d="M19 20 9 12l10-8v16Z"/><path d="M5 19V5"/></symbol>
+    <symbol id="i-next" viewBox="0 0 24 24"><path d="m5 4 10 8-10 8V4Z"/><path d="M19 5v14"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15a.5.5 0 0 0 .76.43l12.5-7.5a.5.5 0 0 0 0-.86L7.76 4.07A.5.5 0 0 0 7 4.5Z"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="4.5" width="3.6" height="15" rx="1"/><rect x="14.4" y="4.5" width="3.6" height="15" rx="1"/></symbol>
+    <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.5 14.2A8.5 8.5 0 1 1 9.8 3.5a6.6 6.6 0 0 0 10.7 10.7Z"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.2 2.4 2.4 4.8-5"/></symbol>
+    <symbol id="i-head" viewBox="0 0 24 24"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="4" height="6.5" rx="1.6"/><rect x="17" y="14" width="4" height="6.5" rx="1.6"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v11"/><path d="m7 10.5 5 5 5-5"/><path d="M5 20h14"/></symbol>
+    <symbol id="i-reset" viewBox="0 0 24 24"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1"/><path d="M3.5 4v4.5H8"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3.5l1.8 5.2a2 2 0 0 0 1.2 1.2l5.2 1.8-5.2 1.8a2 2 0 0 0-1.2 1.2L12 20l-1.8-5.3a2 2 0 0 0-1.2-1.2L3.8 11.7 9 9.9a2 2 0 0 0 1.2-1.2Z"/></symbol>
+  </defs>
+</svg>
+
+<div id="pill" class="pill compact">
+
+  <!-- capa compartilhada: viaja do canto da pílula compacta até o painel de mídia -->
+  <div id="morph" class="morph">
+    <img id="morphImg" class="hidden" alt="" />
+    <div id="morphPh" class="morph-ph"><svg class="ico"><use href="#i-music"/></svg></div>
+  </div>
+
+  <!-- ===== COMPACTO ===== -->
+  <div class="view v-compact">
+    <div class="c-left">
+      <div id="cDot" class="dot"></div>
+      <div id="cBuddy" class="c-buddy hidden"></div>
+      <svg id="cNote" class="ico c-note hidden"><use href="#i-music"/></svg>
+      <svg id="cFocus" class="ico c-focus hidden"><use href="#i-target"/></svg>
+    </div>
+    <div class="c-right">
+      <span id="cClock" class="c-clock">--:--</span>
+      <div id="cEq" class="eq hidden"><i></i><i></i><i></i><i></i></div>
+      <span id="cTimer" class="c-timer hidden">25:00</span>
+      <span id="cClaude" class="c-claude hidden"></span>
+    </div>
+  </div>
+
+  <!-- ===== EXPANDIDO ===== -->
+  <div class="view v-expanded">
+    <div class="tabs-row">
+      <div class="tabs" id="tabs">
+        <div class="tab-glider" id="glider"></div>
+        <button class="tab active" data-tab="media">Mídia</button>
+        <button class="tab" data-tab="foco">Foco</button>
+        <button class="tab" data-tab="pc">PC</button>
+        <button class="tab" data-tab="claude">Claude<i id="clBadge" class="tab-badge hidden"></i></button>
+      </div>
+      <div class="x-right">
+        <div id="xEq" class="eq sm hidden"><i></i><i></i><i></i><i></i></div>
+        <span id="xClock" class="x-clock">--:--</span>
+      </div>
+    </div>
+
+    <div class="panels">
+      <!-- Mídia -->
+      <section class="panel active" data-panel="media">
+        <div class="media-row">
+          <div class="art-wrap"></div>
+          <div class="m-meta">
+            <div class="m-title" id="mTitleBox"><span id="mTitle">Nada tocando</span></div>
+            <div id="mSub" class="m-sub">Pronto</div>
+            <div id="mProg" class="m-prog hidden">
+              <span id="mPos">0:00</span>
+              <div class="m-track"><div id="mBar" class="m-bar"></div></div>
+              <span id="mDur">0:00</span>
+            </div>
+          </div>
+          <div class="m-ctrl">
+            <button class="ibtn" data-cmd="prev" title="Anterior"><svg class="ico"><use href="#i-prev"/></svg></button>
+            <button class="ibtn big" data-cmd="playpause" title="Play / Pausa"><svg class="ico solid" id="mPlay" viewBox="0 0 24 24"><path d="M7.5 5.2v13.6c0 .8.86 1.28 1.53.86l10.9-6.8a1 1 0 0 0 0-1.72L9.03 4.34c-.67-.42-1.53.06-1.53.86Z"/></svg><svg class="ico solid hidden" id="mPause" viewBox="0 0 24 24"><rect x="6" y="4.5" width="4" height="15" rx="1.2"/><rect x="14" y="4.5" width="4" height="15" rx="1.2"/></svg></button>
+            <button class="ibtn" data-cmd="next" title="Próxima"><svg class="ico"><use href="#i-next"/></svg></button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Foco -->
+      <section class="panel" data-panel="foco">
+        <div class="focus-row">
+          <div class="f-left">
+            <div id="fTime" class="f-time">25:00</div>
+            <div class="f-track"><div id="fBar" class="f-bar"></div></div>
+          </div>
+          <div class="f-btns">
+            <button id="fStart" class="pbtn primary">Iniciar</button>
+            <button id="fReset" class="ibtn" title="Resetar"><svg class="ico"><use href="#i-reset"/></svg></button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Claude -->
+      <section class="panel" data-panel="claude">
+        <div id="clList" class="cl-list"></div>
+      </section>
+
+      <!-- PC -->
+      <section class="panel" data-panel="pc">
+        <div class="pc-row">
+          <div class="pc-set">
+            <div class="sw-row"><span>Iniciar com o Windows</span><button id="swStartup" class="switch" role="switch" aria-checked="false"><i></i></button></div>
+            <div class="sw-row"><span>Avisos do Claude Code</span><button id="swClaude" class="switch" role="switch" aria-checked="false"><i></i></button></div>
+          </div>
+          <div class="meters">
+            <div class="meter">
+              <div class="m-head"><span>CPU</span><span id="cpuVal">0%</span></div>
+              <div class="track"><div id="cpuBar" class="fill"></div></div>
+            </div>
+            <div class="meter">
+              <div class="m-head"><span>RAM</span><span id="ramVal">0 / 0 GB</span></div>
+              <div class="track"><div id="ramBar" class="fill"></div></div>
+            </div>
+          </div>
+          <div class="pc-btns">
+            <button id="setBtn" class="ibtn sm" title="Ajustes"><svg class="ico"><use href="#i-gear"/></svg></button>
+            <button id="quitBtn" class="ibtn sm" title="Fechar WinIsland"><svg class="ico"><use href="#i-x"/></svg></button>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <!-- ===== NOTIFICAÇÃO ===== -->
+  <div class="view v-notify">
+    <div class="n-icon" id="nIconWrap"><svg class="ico" id="nIcon"><use href="#i-moon"/></svg></div>
+    <div class="n-text">
+      <div id="nTitle" class="n-title">Modo Foco Ativado</div>
+      <div id="nSub" class="n-sub">Notificações silenciadas</div>
+    </div>
+    <div class="n-accent" id="nAccent"></div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,833 @@
+// WinIsland — Dynamic Island + Dock para Windows 11
+const { app, BrowserWindow, screen, ipcMain, globalShortcut, shell } = require('electron');
+const path = require('path');
+const fs = require('fs');
+const os = require('os');
+const { spawn } = require('child_process');
+
+const TEST = process.env.WINISLAND_TEST === '1';
+const ROOT = __dirname;
+
+// ------------------------------------------------------------------ config
+const CONFIG = (() => {
+  const def = { island: true, dock: true, hideTaskbar: true, claudeMonitor: true, claudeSound: true, claudeDoneAlerts: true };
+  try { return { ...def, ...JSON.parse(fs.readFileSync(path.join(ROOT, 'config.json'), 'utf8')) }; }
+  catch { return def; }
+})();
+
+if (process.env.WINISLAND_SOFTWARE === '1') app.disableHardwareAcceleration();
+
+if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
+
+// tamanhos (DIP)
+const ISLAND = { w: 460, h: 200, top: 6 };
+const DOCK = { h: 420, reserve: 64 };   // janela do dock / faixa reservada embaixo (maximizadas param acima dela)
+
+let island = null;
+let dock = null;
+let mediaProc = null;
+let helper = null;
+let quitting = false;
+let fullscreen = false;
+
+const send = (w, ch, payload) => { if (w && !w.isDestroyed()) w.webContents.send(ch, payload); };
+const LOG_FILE = path.join(app.getPath('appData'), 'WinIsland', 'app.log');
+const log = (...a) => {
+  console.log('[winisland]', ...a);
+  try { fs.appendFileSync(LOG_FILE, `${new Date().toISOString()}  ${a.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))).join(' ')}
+`); } catch {}
+};
+
+// ================================================================== auxiliar nativo (PowerShell + C#)
+class Helper {
+  constructor() { this.id = 0; this.pending = new Map(); this.ready = null; this.start(); }
+  start() {
+    this.proc = spawn('powershell.exe', [
+      '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+      '-File', path.join(ROOT, 'scripts', 'win-helper.ps1'), '-SelfPid', String(process.pid),
+    ], { windowsHide: true });
+    let buf = '';
+    let resolveReady;
+    this.ready = new Promise((r) => (resolveReady = r));
+    this.proc.stdout.setEncoding('utf8');
+    this.proc.stdout.on('data', (chunk) => {
+      buf += chunk;
+      let i;
+      while ((i = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, i).replace(/^\uFEFF/, '').trim();
+        buf = buf.slice(i + 1);
+        if (!line) continue;
+        let msg; try { msg = JSON.parse(line); } catch { continue; }
+        if (msg.id === 0) { resolveReady(); continue; }
+        const p = this.pending.get(msg.id);
+        if (!p) continue;
+        this.pending.delete(msg.id);
+        msg.error ? p.reject(new Error(msg.error)) : p.resolve(msg.data);
+      }
+    });
+    this.proc.stderr.on('data', (d) => console.warn('[helper]', String(d).trim()));
+    this.proc.on('exit', () => {
+      for (const p of this.pending.values()) p.reject(new Error('helper saiu'));
+      this.pending.clear();
+      if (!quitting) setTimeout(() => this.start(), 1500);
+    });
+  }
+  async call(cmd, ...args) {
+    await this.ready;
+    if (!this.proc.stdin.writable) throw new Error('helper indisponível');
+    const id = ++this.id;
+    return new Promise((resolve, reject) => {
+      this.pending.set(id, { resolve, reject });
+      this.proc.stdin.write([id, cmd, ...args].join('|') + '\n');
+      setTimeout(() => { if (this.pending.delete(id)) reject(new Error('timeout ' + cmd)); }, 8000);
+    });
+  }
+}
+
+// ================================================================== janelas
+function overlayWindow(opts) {
+  const w = new BrowserWindow({
+    transparent: true, backgroundColor: '#00000000', frame: false,
+    alwaysOnTop: true, skipTaskbar: true, resizable: false, movable: false,
+    minimizable: false, maximizable: false, fullscreenable: false,
+    hasShadow: false, focusable: false, show: false, thickFrame: false,
+    webPreferences: {
+      preload: path.join(ROOT, 'preload.js'),
+      contextIsolation: true, nodeIntegration: false, backgroundThrottling: false,
+    },
+    ...opts,
+  });
+  w.setAlwaysOnTop(true, 'screen-saver');
+  w.setIgnoreMouseEvents(true, { forward: true });
+  w.webContents.on('console-message', (e) => {
+    if (e.level === 'error' || e.level === 'warning') console.log(`[${opts.title} ${e.level}] ${e.message} (${e.sourceId}:${e.lineNumber})`);
+  });
+  w.webContents.on('render-process-gone', (_e, d) => console.error(`[${opts.title}] renderer caiu`, d));
+  w.once('ready-to-show', () => { if (!fullscreen) w.showInactive(); });
+  return w;
+}
+
+function placeWindows() {
+  const d = screen.getPrimaryDisplay();
+  if (island && !island.isDestroyed()) {
+    island.setBounds({
+      x: Math.round(d.bounds.x + (d.bounds.width - ISLAND.w) / 2),
+      y: d.bounds.y + ISLAND.top, width: ISLAND.w, height: ISLAND.h,
+    });
+  }
+  if (dock && !dock.isDestroyed()) {
+    dock.setBounds({ x: d.bounds.x, y: d.bounds.y + d.bounds.height - DOCK.h, width: d.bounds.width, height: DOCK.h });
+  }
+}
+
+function createIsland() {
+  island = overlayWindow({ title: 'island', width: ISLAND.w, height: ISLAND.h });
+  island.loadFile(path.join(ROOT, 'renderer', 'index.html'));
+}
+
+function createDock() {
+  dock = overlayWindow({ title: 'dock', width: 800, height: DOCK.h });
+  dock.loadFile(path.join(ROOT, 'dock', 'index.html'));
+}
+
+function windowOf(e) { return BrowserWindow.fromWebContents(e.sender); }
+
+ipcMain.on('set-ignore', (e, ignore) => {
+  const w = windowOf(e);
+  if (!w || w.isDestroyed()) return;
+  ignore ? w.setIgnoreMouseEvents(true, { forward: true }) : w.setIgnoreMouseEvents(false);
+});
+ipcMain.on('quit', () => app.quit());
+
+// tela cheia → some com tudo (vídeo, jogo, apresentação)
+function setFullscreen(on) {
+  if (on === fullscreen) return;
+  fullscreen = on;
+  for (const w of [island, dock]) {
+    if (!w || w.isDestroyed()) continue;
+    on ? w.hide() : w.showInactive();
+  }
+}
+
+// ================================================================== mídia
+function startMediaWatcher() {
+  mediaProc = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File',
+    path.join(ROOT, 'scripts', 'media-watcher.ps1')], { windowsHide: true });
+  let buf = '';
+  mediaProc.stdout.setEncoding('utf8');
+  mediaProc.stdout.on('data', (chunk) => {
+    buf += chunk;
+    let i;
+    while ((i = buf.indexOf('\n')) >= 0) {
+      const line = buf.slice(0, i).replace(/^\uFEFF/, '').trim();
+      buf = buf.slice(i + 1);
+      if (!line) continue;
+      try { send(island, 'media', JSON.parse(line)); } catch {}
+    }
+  });
+  mediaProc.stderr.on('data', (d) => console.warn('[media]', String(d).trim()));
+  mediaProc.on('exit', () => { mediaProc = null; if (!quitting) setTimeout(startMediaWatcher, 3000); });
+}
+
+const VK = { playpause: 0xB3, next: 0xB0, prev: 0xB1 };
+ipcMain.on('media-cmd', (_e, cmd) => { if (VK[cmd]) helper.call('key', VK[cmd]).catch(() => {}); });
+
+// ================================================================== CPU / RAM
+function cpuSnapshot() {
+  let idle = 0, total = 0;
+  for (const c of os.cpus()) { for (const k in c.times) total += c.times[k]; idle += c.times.idle; }
+  return { idle, total };
+}
+let cpuPrev = cpuSnapshot();
+function sampleSystem() {
+  const now = cpuSnapshot();
+  const dT = now.total - cpuPrev.total, dI = now.idle - cpuPrev.idle;
+  cpuPrev = now;
+  const total = os.totalmem();
+  send(island, 'sys', {
+    cpu: dT > 0 ? Math.max(0, Math.min(100, (1 - dI / dT) * 100)) : 0,
+    memUsed: total - os.freemem(), memTotal: total,
+  });
+}
+
+// ================================================================== monitor do Claude Code
+// Os hooks do Claude Code (scripts/claude-hook.mjs) mandam cada evento para cá. A ilha mostra quem está
+// trabalhando, quem precisa de permissão ou fez uma pergunta, e quem terminou.
+const CLAUDE_PORT = 47823;
+const claude = new Map(); // session_id → sessão
+
+function claudeSnapshot() {
+  const now = Date.now();
+  for (const [id, s] of claude) if (now - s.updated > 3 * 3600e3) claude.delete(id); // sem sinal há 3h
+  const rank = { permission: 0, question: 0, waiting: 1, error: 2, working: 3, done: 4, idle: 5 };
+  return [...claude.values()]
+    .sort((a, b) => (rank[a.state] - rank[b.state]) || (b.updated - a.updated))
+    .map(({ id, project, state, tool, detail, prompt, entry, since, updated, options, agent }) =>
+      ({ id, project, state, tool, detail, prompt, entry, since, updated, options, agent }));
+}
+function pushClaude(alert) { send(island, 'claude', { sessions: claudeSnapshot(), alert: alert || null, sound: CONFIG.claudeSound }); }
+
+function onClaudeEvent(e) {
+  if (!e || !e.session_id || !e.event) return;
+  let s = claude.get(e.session_id);
+  if (!s) {
+    if (e.event === 'SessionEnd') return;
+    s = { id: e.session_id, state: 'idle', since: Date.now(), updated: Date.now() };
+    claude.set(e.session_id, s);
+  }
+  s.project = e.cwd ? path.basename(e.cwd) : s.project || 'Claude';
+  s.cwd = e.cwd || s.cwd;
+  s.entry = e.entry || s.entry;
+  s.updated = Date.now();
+  const set = (state, extra = {}) => {
+    if (s.state !== state) s.since = Date.now();
+    s.state = state; Object.assign(s, { tool: undefined, detail: undefined, options: undefined }, extra);
+  };
+  let alert = null;
+  const waiting = s.state === 'permission' || s.state === 'question';
+  switch (e.event) {
+    case 'SessionStart': if (s.state !== 'working') set('idle'); break;
+    case 'UserPromptSubmit': set('working'); s.prompt = e.prompt; s.workStart = Date.now(); break;
+    case 'PermissionRequest':
+      set('permission', { tool: e.tool, detail: e.detail });
+      alert = { kind: 'permission', id: s.id };
+      break;
+    case 'PreToolUse': // só vem para AskUserQuestion (matcher do hook)
+      set('question', { detail: e.question || 'Tem uma pergunta para você', options: e.options });
+      alert = { kind: 'question', id: s.id };
+      break;
+    case 'Notification':
+      if (e.notification_type === 'permission_prompt' && s.state !== 'permission') {
+        set('permission', { detail: e.message }); alert = { kind: 'permission', id: s.id };
+      } else if (e.notification_type === 'elicitation_dialog' && s.state !== 'question') {
+        set('question', { detail: e.message }); alert = { kind: 'question', id: s.id };
+      } else if (e.notification_type === 'idle_prompt' && s.state !== 'permission' && s.state !== 'question') {
+        set('waiting', { detail: 'Esperando sua resposta' });
+      }
+      break;
+    case 'PostToolUse':
+    case 'PostToolUseFailure':
+      if (waiting || s.state === 'waiting' || s.state === 'idle' || s.state === 'done') set('working');
+      break;
+    case 'Stop': {
+      const worked = Date.now() - (s.workStart || s.since);
+      set('done');
+      if (CONFIG.claudeDoneAlerts && worked > 20000 && !e.agent_type) alert = { kind: 'done', id: s.id };
+      break;
+    }
+    case 'StopFailure': set('error', { detail: 'Parou com erro' }); alert = { kind: 'error', id: s.id }; break;
+    case 'SessionEnd': claude.delete(s.id); break;
+    default: return;
+  }
+  if (e.event !== 'SessionEnd') claude.set(s.id, s);
+  log('claude', e.event, s.project, s.state, s.tool || '');
+  pushClaude(alert);
+}
+
+function startClaudeServer() {
+  const http = require('http');
+  const srv = http.createServer((req, res) => {
+    if (req.method !== 'POST' || req.url !== '/claude') { res.writeHead(404); res.end(); return; }
+    let body = '';
+    req.on('data', (d) => { body += d; if (body.length > 64 * 1024) req.destroy(); });
+    req.on('end', () => {
+      res.writeHead(204); res.end(); // resposta vazia: nada volta para o Claude Code
+      try { onClaudeEvent(JSON.parse(body)); } catch {}
+    });
+  });
+  srv.on('error', (e) => log('monitor do Claude: porta', CLAUDE_PORT, 'indisponível:', e.code));
+  srv.listen(CLAUDE_PORT, '127.0.0.1', () => log('monitor do Claude ouvindo em 127.0.0.1:' + CLAUDE_PORT));
+  setInterval(() => { if (claude.size) pushClaude(); }, 30000); // "há 3 min" se atualiza; limpa sessões mortas
+}
+
+// clique num agente → leva até a janela dele (app do Claude, terminal ou editor)
+ipcMain.on('claude-focus', async (_e, id) => {
+  const s = claude.get(id);
+  const wins = (lastState && lastState.windows) || [];
+  const proj = (s && s.project || '').toLowerCase();
+  const isClaudeApp = (w) => /\\claude\.exe$/i.test(w.exe || '');
+  const isTerm = (w) => /(WindowsTerminal|wezterm|alacritty|Code|Cursor|Antigravity|windsurf|powershell|pwsh|cmd|mintty|conhost)\.exe$/i.test(w.exe || '');
+  const pick =
+    (s && /desktop/i.test(s.entry || '') && wins.find(isClaudeApp)) ||
+    (proj && wins.find((w) => isTerm(w) && (w.title || '').toLowerCase().includes(proj))) ||
+    (proj && wins.find((w) => (w.title || '').toLowerCase().includes(proj) && !/explorer\.exe$/i.test(w.exe || ''))) ||
+    wins.find(isClaudeApp) || wins.find(isTerm);
+  log('claude: levar até', s && s.project, '→', pick ? pick.title : 'nenhuma janela');
+  if (pick) { try { await helper.call('activate', pick.hwnd); } catch {} }
+});
+
+// demonstração para gravação (Ctrl+Shift+C): um agente pede permissão, depois pergunta, depois termina
+function claudeDemo() {
+  const id = 'demo-' + Date.now();
+  const base = { session_id: id, cwd: 'C:\\Projetos\\meu-app', entry: 'cli' };
+  const steps = [
+    [0, { event: 'UserPromptSubmit', prompt: 'cria a tela de login com animação' }],
+    [1500, { event: 'PermissionRequest', tool: 'Bash', detail: 'npm install framer-motion' }],
+    [6500, { event: 'PostToolUse' }],
+    [8000, { event: 'PreToolUse', question: 'Qual cor de destaque no botão?', options: ['Laranja', 'Azul', 'Preto'] }],
+    [13000, { event: 'PostToolUse' }],
+    [14500, { event: 'Stop' }],
+  ];
+  for (const [t, ev] of steps) setTimeout(() => {
+    if (ev.event === 'Stop') { const s = claude.get(id); if (s) s.workStart = Date.now() - 60000; }
+    onClaudeEvent({ ...base, ...ev });
+  }, t);
+  setTimeout(() => { claude.delete(id); pushClaude(); }, 40000);
+}
+
+// ================================================================== barra de tarefas do Windows
+const STATE_DIR = path.join(app.getPath('appData'), 'WinIsland');
+const STATE_FILE = path.join(STATE_DIR, 'taskbar-state.json');
+let taskbarTaken = false;
+let dockHwnd = 0;
+let reserver = null; // janela invisível que "segura" a faixa embaixo (o Windows move a janela registrada; o dock fica livre)
+
+function hwndOf(w) {
+  const b = w.getNativeWindowHandle();
+  return Number(b.length >= 8 ? b.readBigUInt64LE(0) : b.readUInt32LE(0));
+}
+
+async function takeTaskbar() {
+  // se o app caiu da última vez sem restaurar, o estado original está no arquivo
+  let orig;
+  try { orig = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')).origAutoHide; } catch {}
+  if (orig === undefined) orig = Number(await helper.call('getautohide')) & 1;
+  fs.mkdirSync(STATE_DIR, { recursive: true });
+  fs.writeFileSync(STATE_FILE, JSON.stringify({ origAutoHide: orig, pid: process.pid, at: new Date().toISOString() }));
+
+  // vigia separado: se o WinIsland morrer de qualquer jeito, devolve a barra do Windows
+  const wd = spawn(process.execPath, [path.join(ROOT, 'scripts', 'watchdog.js'), String(process.pid), STATE_DIR], {
+    detached: true, stdio: 'ignore', windowsHide: true,
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+  });
+  wd.unref();
+
+  await helper.call('setautohide', 1);
+  await helper.call('taskbar', 'hide');
+  taskbarTaken = true;
+  await reserveDockSpace();
+  log('barra do Windows: auto-ocultar ligado (original =', orig ? 'auto-ocultar' : 'fixa', ')');
+}
+
+async function reserveDockSpace() {
+  if (!reserver || reserver.isDestroyed()) {
+    reserver = new BrowserWindow({ show: false, width: 10, height: 10, frame: false, skipTaskbar: true, focusable: false, transparent: true });
+  }
+  dockHwnd = hwndOf(reserver);
+  const px = Math.round(DOCK.reserve * screen.getPrimaryDisplay().scaleFactor);
+  try { await helper.call('appbar', dockHwnd, px); } catch (e) { console.warn('appbar:', e.message); }
+  placeWindows();
+}
+
+async function keepTaskbarHidden() {
+  if (!taskbarTaken || quitting) return;
+  try {
+    if (await helper.call('taskbarvis')) await helper.call('taskbar', 'hide'); // Explorer reiniciou / Windows mostrou de novo
+    const px = Math.round(DOCK.reserve * screen.getPrimaryDisplay().scaleFactor);
+    await helper.call('appbar', dockHwnd, px);
+  } catch {}
+}
+
+async function restoreTaskbar() {
+  if (!taskbarTaken) return;
+  taskbarTaken = false;
+  let orig = 0;
+  try { orig = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')).origAutoHide; } catch {}
+  try {
+    if (dockHwnd) await helper.call('appbarrm', dockHwnd);
+    await helper.call('setautohide', orig ? 1 : 0);
+    await helper.call('taskbar', 'show');
+    fs.rmSync(STATE_FILE, { force: true });
+    log('barra do Windows restaurada');
+  } catch (e) {
+    console.warn('restauração pelo app falhou, o vigia vai restaurar:', e.message);
+  }
+}
+
+// ================================================================== dock: apps fixados + abertos
+const PIN_DIR = path.join(app.getPath('appData'), 'Microsoft', 'Internet Explorer', 'Quick Launch', 'User Pinned', 'TaskBar');
+let pins = [];
+const iconCache = new Map(); // chave → dataURL | null
+const norm = (p) => (p || '').toLowerCase();
+
+function loadPins() {
+  const out = [];
+  let files = [];
+  try { files = fs.readdirSync(PIN_DIR).filter((f) => f.toLowerCase().endsWith('.lnk')); } catch {}
+  for (const f of files) {
+    const lnk = path.join(PIN_DIR, f);
+    let target = '', icon = '', iconIndex = 0;
+    try { const s = shell.readShortcutLink(lnk); target = s.target || ''; icon = s.icon || ''; iconIndex = s.iconIndex || 0; } catch {}
+    const name = f.replace(/\.lnk$/i, '').replace(/\s*\(\d+\)$/, '');
+    if (!target && /explor/i.test(name)) target = path.join(process.env.WINDIR || 'C:\\Windows', 'explorer.exe');
+    out.push({ key: 'pin:' + norm(target || lnk), name, lnk, exe: target, icon, iconIndex, file: f });
+  }
+  // mesma ordem da barra do Windows: ela fica no registro (Taskband\Favorites), onde cada atalho
+  // aparece pelo nome do .lnk. Quem não está lá (fixado pelo sistema novo do Win11) vai pro fim.
+  const blob = readPinOrderBlob();
+  const pos = (f) => {
+    if (!blob) return Infinity;
+    const needle = Buffer.from(f, 'utf16le');
+    let i = blob.indexOf(needle);
+    if (i < 0) i = blob.indexOf(needle, 1); // pode estar desalinhado em 1 byte
+    return i < 0 ? Infinity : i;
+  };
+  out.forEach((p, idx) => { p.order = pos(p.file); p.idx = idx; });
+  out.sort((a, b) => (a.order - b.order) || (a.idx - b.idx));
+  pins = out;
+}
+
+function readPinOrderBlob() {
+  try {
+    const r = require('child_process').spawnSync('reg', ['query', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Taskband', '/v', 'Favorites'], { encoding: 'utf8', windowsHide: true });
+    const m = /REG_BINARY\s+([0-9A-F]+)/i.exec(r.stdout || '');
+    if (!m) return null;
+    return Buffer.from(m[1], 'hex');
+  } catch { return null; }
+}
+
+// ordem estável dos apps abertos (não fixados): ordem em que foram abertos, como na barra do Windows.
+// Um app novo entra no fim; trocar de janela não mexe em nada.
+const runOrder = new Map(); // chave do grupo → número de ordem
+const winOrder = new Map(); // hwnd → ordem em que a janela apareceu
+let winSeq = 0;
+function orderFor(key, started) {
+  if (!runOrder.has(key)) runOrder.set(key, started > 0 ? started : Date.now());
+  return runOrder.get(key);
+}
+
+async function iconFor(key, tries) {
+  if (iconCache.has(key)) return iconCache.get(key);
+  let url = null;
+  for (const t of tries) {
+    try {
+      if (t.aumid) url = await helper.call('uwpicon', t.aumid);
+      else if (t.file) url = await helper.call('fileicon', t.file, t.index || 0, 96);
+      else if (t.hwnd) url = await helper.call('winicon', t.hwnd);
+    } catch {}
+    if (url) break;
+  }
+  if (!url) { // último recurso: ícone do shell pelo Electron
+    const f = tries.find((t) => t.file);
+    if (f) { try { url = (await app.getFileIcon(f.file, { size: 'large' })).toDataURL(); } catch {} }
+  }
+  iconCache.set(key, url);
+  return url;
+}
+
+let lastDockJson = '';
+let polling = false;
+let lastState = { windows: [], fg: 0 };
+
+async function pollWindows() {
+  if (polling || quitting) return;
+  polling = true;
+  try {
+    const st = await helper.call('state');
+    lastState = st;
+    setFullscreen(!!st.fullscreen);
+    if (dock) await pushDock(st);
+  } catch {} finally { polling = false; }
+}
+
+async function pushDock(st) {
+  const items = [];
+  const byExe = new Map();
+  for (const p of pins) {
+    const it = { key: p.key, name: p.name, pinned: true, lnk: p.lnk, exe: p.exe, windows: [] };
+    items.push(it);
+    if (p.exe) byExe.set(norm(p.exe), it);
+    it.icon = await iconFor(it.key, [
+      p.icon && { file: p.icon, index: p.iconIndex },
+      p.exe && { file: p.exe },
+      { file: p.lnk },
+    ].filter(Boolean));
+  }
+  for (const w of st.windows) {
+    // app da Store (Calculadora, Configurações…): agrupa pelo id do app (AUMID) e usa o logo oficial do pacote
+    const frameHost = /ApplicationFrameHost\.exe$/i.test(w.exe || '');
+    if (frameHost) w.name = w.title;
+    const groupKey = w.aumid ? 'aumid:' + w.aumid : frameHost ? 'uwp:' + w.title : w.exe;
+    let it = byExe.get(norm(groupKey));
+    if (!it) {
+      it = { key: 'run:' + norm(groupKey || String(w.hwnd)), name: w.name || w.title, pinned: false, exe: frameHost ? '' : w.exe, windows: [] };
+      items.push(it);
+      byExe.set(norm(groupKey), it);
+      const store = !!w.aumid || frameHost || /\\WindowsApps\\/i.test(w.exe || '');
+      const tries = store
+        ? [w.aumid && { aumid: w.aumid }, { hwnd: w.hwnd }, !frameHost && { file: w.exe }]
+        : [{ file: w.exe }, { hwnd: w.hwnd }];
+      it.icon = await iconFor(it.key, tries.filter(Boolean));
+    }
+    it.windows.push({ hwnd: w.hwnd, title: w.title, min: w.min });
+    if (!it.pinned && w.started > 0) it.started = Math.min(it.started || Infinity, w.started);
+  }
+  for (const it of items) {
+    it.running = it.windows.length > 0;
+    it.active = it.windows.some((w) => w.hwnd === st.fg);
+    // janelas do mesmo app também em ordem fixa (a de abertura), para o clique alternar entre todas
+    for (const w of it.windows) if (!winOrder.has(w.hwnd)) winOrder.set(w.hwnd, ++winSeq);
+    it.windows.sort((a, b) => winOrder.get(a.hwnd) - winOrder.get(b.hwnd));
+  }
+  // fixados na ordem da barra; abertos depois, na ordem em que foram abertos (fica parado no lugar)
+  const pinned = items.filter((i) => i.pinned);
+  const running = items.filter((i) => !i.pinned);
+  for (const it of running) it.order = orderFor(it.key, it.started || 0);
+  running.sort((a, b) => a.order - b.order);
+  const alive = new Set(running.map((i) => i.key));
+  for (const k of runOrder.keys()) if (!alive.has(k)) runOrder.delete(k); // fechou: se reabrir, entra no fim
+  const liveHwnds = new Set(st.windows.map((w) => w.hwnd));
+  for (const h of winOrder.keys()) if (!liveHwnds.has(h)) winOrder.delete(h);
+  items.length = 0;
+  items.push(...pinned, ...running);
+  for (const it of running) { delete it.order; delete it.started; }
+  const json = JSON.stringify(items);
+  if (json !== lastDockJson) { lastDockJson = json; send(dock, 'dock-items', items); }
+}
+
+function findItem(key) { try { return JSON.parse(lastDockJson).find((i) => i.key === key); } catch { return null; } }
+
+// Abre pelo próprio Explorer do Windows (como a barra de tarefas faz): o app nasce independente do
+// WinIsland, não herda nada dele e continua aberto mesmo se o WinIsland fechar ou travar.
+function launch(it) {
+  const target = it.lnk || it.exe;
+  if (!target || /^(uwp|aumid):/i.test(target)) return;
+  log('abrir', target);
+  try {
+    const p = spawn(path.join(process.env.WINDIR || 'C:\\Windows', 'explorer.exe'), [target], { detached: true, stdio: 'ignore' });
+    p.on('error', (e) => { log('explorer falhou, tentando direto:', e.message); shell.openPath(target).then((err) => err && log('erro ao abrir:', err)); });
+    p.unref();
+  } catch (e) { log('erro ao abrir:', e.message); }
+}
+
+ipcMain.on('dock-click', async (_e, { key, button }) => {
+  const it = findItem(key);
+  log('clique no dock:', key, 'botão', button, it ? `(${it.windows.length} janelas)` : '(item não encontrado)');
+  if (!it) return;
+  if (button === 1 || !it.running) { launch(it); return; }
+  const fg = lastState.fg;
+  const idx = it.windows.findIndex((w) => w.hwnd === fg);
+  try {
+    if (idx >= 0 && it.windows.length === 1) log('minimizar →', await helper.call('minimize', fg));
+    else {
+      const next = idx >= 0 ? it.windows[(idx + 1) % it.windows.length] : it.windows[0];
+      log('ativar', next.hwnd, '→', await helper.call('activate', next.hwnd));
+    }
+  } catch (e) { log('erro no clique:', e.message); }
+  setTimeout(pollWindows, 120);
+});
+
+ipcMain.on('dock-window', async (_e, { hwnd, action }) => {
+  try { await helper.call(action === 'close' ? 'close' : 'activate', hwnd); } catch {}
+  setTimeout(pollWindows, 150);
+});
+
+ipcMain.on('dock-menu', async (_e, { key, action }) => {
+  const it = findItem(key);
+  if (!it) return;
+  if (action === 'new') launch(it);
+  if (action === 'close') for (const w of it.windows) helper.call('close', w.hwnd).catch(() => {});
+  setTimeout(pollWindows, 300);
+});
+
+// teclas do sistema (Win = 0x5B)
+const SYS = {
+  start: () => helper.call('key', 0x5B),
+  search: () => helper.call('combo', 0x5B, 0x53),      // Win+S
+  quick: () => helper.call('combo', 0x5B, 0x41),       // Win+A  (Wi-Fi, som, bateria)
+  notif: () => helper.call('combo', 0x5B, 0x4E),       // Win+N  (notificações + calendário)
+  desktop: () => helper.call('combo', 0x5B, 0x44),     // Win+D
+};
+ipcMain.on('dock-sys', (_e, what) => { if (SYS[what]) SYS[what]().catch(() => {}); });
+
+// ================================================================== modo teste
+async function runSelfTest() {
+  const outDir = path.join(ROOT, 'test_output');
+  fs.mkdirSync(outDir, { recursive: true });
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const shoot = async (w, name) => fs.writeFileSync(path.join(outDir, `${name}.png`), (await w.capturePage()).toPNG());
+  await wait(5000);
+  if (island) {
+    const shots = [
+      ['compact', `__test.state('compact')`],
+      ['expanded-media', `__test.state('expanded','media')`],
+      ['expanded-foco', `__test.state('expanded','foco')`],
+      ['expanded-pc', `__test.state('expanded','pc')`],
+      ['notify', `__test.notify()`],
+      ['compact-pomodoro', `__test.state('compact'); __test.startPomodoro()`],
+      ['compact-playing', `(() => {
+        const c = document.createElement('canvas'); c.width = c.height = 120;
+        const g = c.getContext('2d'); const gr = g.createLinearGradient(0, 0, 120, 120);
+        gr.addColorStop(0, '#2b5876'); gr.addColorStop(1, '#4e4376'); g.fillStyle = gr; g.fillRect(0, 0, 120, 120);
+        g.fillStyle = 'rgba(255,255,255,.85)'; g.beginPath(); g.arc(60, 60, 22, 0, 7); g.fill();
+        document.getElementById('fReset').click();
+        __test.fakeMedia({ ok: true, active: true, status: 'Playing', title: 'Midnight City (Extended Version) - um título bem comprido',
+          artist: 'M83', app: 'Spotify.exe', dur: 243, pos: 81, thumb: c.toDataURL(), thumbKey: 'x' });
+        __test.state('compact');
+      })()`],
+      ['expanded-playing', `__test.state('expanded','media')`],
+      ['expanded-playing-late', `0`],
+    ];
+    for (const [name, js] of shots) {
+      await island.webContents.executeJavaScript(js);
+      await wait(name === 'notify' ? 700 : 900);
+      await shoot(island, name);
+      log('[test] capturado', name);
+    }
+    log('[test] ilha:', JSON.stringify(await island.webContents.executeJavaScript('__test.report()')));
+    await island.webContents.executeJavaScript(`__test.state('compact')`);
+
+    // monitor do Claude: o hook de verdade (stdin → HTTP) + a máquina de estados + o desenho
+    const hookRun = (obj) => new Promise((resolve) => {
+      const p = spawn(process.execPath, [path.join(ROOT, 'scripts', 'claude-hook.mjs')], {
+        env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', CLAUDE_CODE_ENTRYPOINT: 'cli' }, windowsHide: true,
+      });
+      let out = ''; p.stdout.on('data', (d) => { out += d; });
+      p.on('exit', (code) => resolve({ code, out }));
+      p.stdin.end(JSON.stringify(obj));
+    });
+    const sid = 'teste-claude';
+    const cwd = 'C:/Projetos/loja-online';
+    log('[test] hook prompt:', JSON.stringify(await hookRun({ hook_event_name: 'UserPromptSubmit', session_id: sid, cwd, prompt: 'arruma o carrinho de compras' })));
+    await wait(400);
+    log('[test] hook permissão:', JSON.stringify(await hookRun({ hook_event_name: 'PermissionRequest', session_id: sid, cwd, tool_name: 'Bash', tool_input: { command: 'npm run build && npm test' } })));
+    await wait(250); await shoot(island, 'claude-notify-permission');
+    onClaudeEvent({ event: 'UserPromptSubmit', session_id: 'outro', cwd: 'D:/site-portfolio', prompt: 'gera as imagens do hero' });
+    onClaudeEvent({ event: 'Stop', session_id: 'velho', cwd: 'D:/api-pagamentos' });
+    await wait(5600); await shoot(island, 'claude-compact-alert');
+    await island.webContents.executeJavaScript(`__test.state('expanded','claude')`);
+    await wait(900); await shoot(island, 'claude-expanded');
+    onClaudeEvent({ event: 'PostToolUse', session_id: sid, cwd });
+    onClaudeEvent({ event: 'PreToolUse', session_id: sid, cwd, question: 'Pode apagar os pedidos de teste do banco?', options: ['Sim', 'Não'] });
+    await wait(300); await shoot(island, 'claude-notify-question');
+    onClaudeEvent({ event: 'PostToolUse', session_id: sid, cwd });
+    claude.get(sid).workStart = Date.now() - 90000;
+    onClaudeEvent({ event: 'Stop', session_id: sid, cwd });
+    await wait(300); await shoot(island, 'claude-notify-done');
+    await wait(3600);
+    await island.webContents.executeJavaScript(`__test.state('compact')`);
+    await wait(700); await shoot(island, 'claude-compact-working');
+    log('[test] claude:', JSON.stringify(claudeSnapshot().map((x) => [x.project, x.state])));
+    for (const id of [sid, 'outro', 'velho']) onClaudeEvent({ event: 'SessionEnd', session_id: id });
+    await wait(300); await island.webContents.executeJavaScript(`__test.state('expanded','claude')`);
+    await wait(800); await shoot(island, 'claude-empty');
+    // ajustes: tela + o atalho de inicialização de verdade (volta ao estado original no fim)
+    await island.webContents.executeJavaScript(`__test.state('expanded','pc'); document.getElementById('setBtn').click(); true`);
+    await wait(900); await shoot(island, 'pc-settings');
+    const before = startupOn();
+    try {
+      setStartup(true);
+      const l = shell.readShortcutLink(STARTUP_LNK);
+      log('[test] atalho iniciar com Windows:', JSON.stringify({ existe: startupOn(), target: path.basename(l.target), args: l.args }));
+    } catch (e) { log('[test] atalho falhou:', e.message); }
+    if (!before) setStartup(false);
+    log('[test] atalho restaurado:', startupOn() === before, '| hooks do Claude instalados:', hooks.status());
+    await island.webContents.executeJavaScript(`document.getElementById('setBtn').click(); __test.state('compact')`);
+    await island.webContents.executeJavaScript(`__test.state('compact')`);
+  }
+  // interação simulada: mouse entra na ilha compacta → deve abrir sozinha (hover com intenção)
+  if (island) {
+    await island.webContents.executeJavaScript(`__test.state('compact'); S.hovering = false; true`);
+    await wait(500);
+    island.webContents.sendInputEvent({ type: 'mouseMove', x: 230, y: 17 });
+    await wait(120);
+    const early = await island.webContents.executeJavaScript('S.mode');
+    await wait(600);
+    const late = await island.webContents.executeJavaScript('S.mode');
+    log('[test] hover ilha: 120ms =', early, '| 720ms =', late);
+    island.webContents.sendInputEvent({ type: 'mouseMove', x: 230, y: 190 });
+    await wait(700);
+    log('[test] mouse saiu:', await island.webContents.executeJavaScript('S.mode'));
+  }
+  if (dock) {
+    const pos = await dock.webContents.executeJavaScript(`(() => { const b = [...document.querySelectorAll('.app')].find(x => x.classList.contains('multi')) || document.querySelector('.app'); const r = b.getBoundingClientRect(); return [Math.round(r.left + r.width/2), Math.round(r.top + r.height/2)]; })()`);
+    dock.webContents.sendInputEvent({ type: 'mouseMove', x: pos[0], y: pos[1] });
+    await wait(700);
+    await shoot(dock, 'dock-tooltip');
+    log('[test] tooltip:', await dock.webContents.executeJavaScript(`document.getElementById('tip').classList.contains('show') + ' ' + document.getElementById('tip').textContent`));
+    dock.webContents.sendInputEvent({ type: 'mouseDown', x: pos[0], y: pos[1], button: 'right', clickCount: 1 });
+    dock.webContents.sendInputEvent({ type: 'mouseUp', x: pos[0], y: pos[1], button: 'right', clickCount: 1 });
+    await wait(500);
+    await shoot(dock, 'dock-menu');
+    log('[test] menu aberto:', await dock.webContents.executeJavaScript(`document.getElementById('menu').classList.contains('show')`));
+    await dock.webContents.executeJavaScript(`document.getElementById('menu').classList.remove('show'); true`);
+    dock.webContents.sendInputEvent({ type: 'mouseMove', x: 5, y: 5 });
+    await wait(300);
+  }
+  if (dock) {
+    // ordem estável: inverter a ordem das janelas (= trocar de app em foco) não pode mexer no dock
+    const names = () => JSON.parse(lastDockJson).map((i) => i.name).join(' | ');
+    const st1 = await helper.call('state');
+    await pushDock(st1);
+    const o1 = names();
+    await pushDock({ ...st1, windows: [...st1.windows].reverse(), fg: st1.windows[st1.windows.length - 1].hwnd });
+    const o2 = names();
+    log('[test] ordem do dock:', o1);
+    log('[test] ordem estável ao trocar de foco?', o1 === o2 ? 'SIM' : 'NÃO → ' + o2);
+  }
+  if (dock) {
+    const calc = JSON.parse(lastDockJson).find((i) => /calc/i.test(i.name) && i.running);
+    if (calc) {
+      const pos = await dock.webContents.executeJavaScript(`(() => { const b = [...document.querySelectorAll('.app')].find((x) => x.dataset.key === ${JSON.stringify(calc.key)}); if (!b) return null; const r = b.getBoundingClientRect(); return [Math.round(r.left + r.width/2), Math.round(r.top + r.height/2)]; })()`);
+      if (pos) {
+        dock.webContents.sendInputEvent({ type: 'mouseMove', x: pos[0], y: pos[1] });
+        await wait(150);
+        dock.webContents.sendInputEvent({ type: 'mouseDown', x: pos[0], y: pos[1], button: 'left', clickCount: 1 });
+        dock.webContents.sendInputEvent({ type: 'mouseUp', x: pos[0], y: pos[1], button: 'left', clickCount: 1 });
+        await wait(1200);
+        const st = await helper.call('state');
+        log('[test] clique na Calculadora → ela ficou em foco?', calc.windows.some((w) => w.hwnd === st.fg) ? 'SIM' : 'NÃO (foco em ' + st.fg + ')');
+      } else log('[test] ícone da Calculadora não encontrado no DOM');
+    } else log('[test] Calculadora não está aberta, pulando teste de clique');
+  }
+  if (dock) {
+    await shoot(dock, 'dock');
+    log('[test] dock:', JSON.stringify(await dock.webContents.executeJavaScript('__dockTest.report()')));
+  }
+  // tela inteira de verdade (ilha + dock por cima do desktop)
+  try {
+    const { desktopCapturer } = require('electron');
+    const d = screen.getPrimaryDisplay();
+    const src = (await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: d.size.width * d.scaleFactor, height: d.size.height * d.scaleFactor } }))[0];
+    if (src) fs.writeFileSync(path.join(outDir, 'desktop.png'), src.thumbnail.toPNG());
+    log('[test] capturado desktop');
+  } catch (e) { console.warn('desktop capture:', e.message); }
+  log('[test] barra do Windows visível?', await helper.call('taskbarvis'));
+  { const d = screen.getPrimaryDisplay(); log('[test] display', JSON.stringify({ b: d.bounds, wa: d.workArea, sf: d.scaleFactor }), 'dock', dock && JSON.stringify(dock.getBounds()), 'innerH', dock && await dock.webContents.executeJavaScript('innerHeight + "/" + document.getElementById("dock").getBoundingClientRect().bottom')); }
+  app.quit();
+}
+
+// ================================================================== ajustes (aba PC → engrenagem)
+// Iniciar com o Windows = atalho na pasta Inicializar do usuário (aparece em Gerenciador de Tarefas → Aplicativos de inicialização,
+// dá pra desligar por lá também). Aponta direto para o electron.exe, sem janela de console.
+const STARTUP_LNK = path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup', 'WinIsland.lnk');
+const hooks = require('./scripts/claude-hooks-install.js');
+
+function startupOn() { return fs.existsSync(STARTUP_LNK); }
+function setStartup(on) {
+  if (!on) { try { fs.unlinkSync(STARTUP_LNK); } catch {} return startupOn(); }
+  fs.mkdirSync(path.dirname(STARTUP_LNK), { recursive: true });
+  const ok = shell.writeShortcutLink(STARTUP_LNK, 'create', {
+    target: process.execPath, args: `"${ROOT}" --autostart`, cwd: ROOT,
+    description: 'WinIsland — Dynamic Island + Dock para Windows', icon: process.execPath, iconIndex: 0,
+  });
+  if (!ok) throw new Error('não consegui criar o atalho de inicialização');
+  return startupOn();
+}
+const settingsNow = () => ({ startup: startupOn(), claudeHooks: hooks.status() });
+ipcMain.handle('settings-get', () => settingsNow());
+ipcMain.handle('settings-set', (_e, { key, value }) => {
+  try {
+    if (key === 'startup') setStartup(!!value);
+    else if (key === 'claudeHooks') value ? hooks.install() : hooks.remove();
+    log('ajuste', key, value);
+    return { ok: true, ...settingsNow() };
+  } catch (e) {
+    log('ajuste falhou', key, e.message);
+    return { ok: false, error: e.message, ...settingsNow() };
+  }
+});
+// se a pasta do projeto mudou de lugar, o atalho antigo apontaria pro nada: regrava com o caminho atual
+function refreshStartupLink() {
+  if (!startupOn()) return;
+  try {
+    const cur = shell.readShortcutLink(STARTUP_LNK);
+    if (cur.target !== process.execPath || !String(cur.args || '').includes(ROOT)) setStartup(true);
+  } catch {}
+}
+
+// ================================================================== ciclo de vida
+// abriu de novo com a ilha já aberta: em vez de não fazer nada, avisa na própria ilha
+app.on('second-instance', () => {
+  for (const w of [island, dock]) if (w && !w.isDestroyed()) { w.showInactive(); w.moveTop(); }
+  send(island, 'notify', { icon: 'i-check', title: 'WinIsland já está aberta', sub: 'Ctrl+Shift+Q para fechar', color: 'green' });
+});
+
+app.whenReady().then(async () => {
+  // aberto pelo Windows ao ligar: dá um respiro para o Explorer e a barra subirem antes de mexer neles
+  if (process.argv.includes('--autostart')) await new Promise((r) => setTimeout(r, 4000));
+  if (!TEST) refreshStartupLink();
+  helper = new Helper();
+  if (CONFIG.island) { createIsland(); startMediaWatcher(); setInterval(sampleSystem, 1500); }
+  if (CONFIG.island && CONFIG.claudeMonitor) startClaudeServer();
+  if (CONFIG.dock) { loadPins(); createDock(); setInterval(loadPins, 30000); }
+  placeWindows();
+
+  setInterval(pollWindows, 700);
+  setInterval(() => { // reafirma "sempre no topo" (o Windows às vezes passa janelas na frente)
+    for (const w of [island, dock]) if (w && !w.isDestroyed() && w.isVisible()) { w.setAlwaysOnTop(true, 'screen-saver'); w.moveTop(); }
+  }, 4000);
+
+  screen.on('display-metrics-changed', placeWindows);
+  screen.on('display-added', placeWindows);
+  screen.on('display-removed', placeWindows);
+
+  if (CONFIG.dock && CONFIG.hideTaskbar) {
+    dock.webContents.once('did-finish-load', () => takeTaskbar().catch((e) => console.error('barra:', e.message)));
+    setInterval(keepTaskbarHidden, 3000);
+  }
+
+  if (!globalShortcut.register('CommandOrControl+Shift+I', () => send(island, 'demo-notify'))) {
+    console.warn('Atalho Ctrl+Shift+I indisponível (outro app está usando).');
+  }
+  globalShortcut.register('CommandOrControl+Shift+Q', () => app.quit());
+  if (CONFIG.claudeMonitor) globalShortcut.register('CommandOrControl+Shift+C', claudeDemo);
+
+  if (TEST) (island || dock).webContents.once('did-finish-load', runSelfTest);
+});
+
+let cleaned = false;
+app.on('before-quit', (e) => {
+  if (cleaned) return;
+  e.preventDefault();
+  quitting = true;
+  globalShortcut.unregisterAll();
+  Promise.race([restoreTaskbar(), new Promise((r) => setTimeout(r, 4000))]).finally(() => {
+    cleaned = true;
+    try { mediaProc && mediaProc.kill(); } catch {}
+    try { helper && helper.proc.kill(); } catch {}
+    app.quit();
+  });
+});
+
+app.on('window-all-closed', () => app.quit());

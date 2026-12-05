@@ -1,0 +1,24 @@
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('island', {
+  setIgnore: (ignore) => ipcRenderer.send('set-ignore', !!ignore),
+  media: (cmd) => ipcRenderer.send('media-cmd', cmd),
+  quit: () => ipcRenderer.send('quit'),
+  onMedia: (fn) => ipcRenderer.on('media', (_e, d) => fn(d)),
+  onSys: (fn) => ipcRenderer.on('sys', (_e, d) => fn(d)),
+  onDemo: (fn) => ipcRenderer.on('demo-notify', () => fn()),
+  onNotify: (fn) => ipcRenderer.on('notify', (_e, d) => fn(d)),
+  onClaude: (fn) => ipcRenderer.on('claude', (_e, d) => fn(d)),
+  claudeFocus: (id) => ipcRenderer.send('claude-focus', id),
+  settings: () => ipcRenderer.invoke('settings-get'),
+  setSetting: (key, value) => ipcRenderer.invoke('settings-set', { key, value }),
+});
+
+contextBridge.exposeInMainWorld('dockApi', {
+  setIgnore: (ignore) => ipcRenderer.send('set-ignore', !!ignore),
+  click: (key, button) => ipcRenderer.send('dock-click', { key, button }),
+  windowAction: (hwnd, action) => ipcRenderer.send('dock-window', { hwnd, action }),
+  menu: (key, action) => ipcRenderer.send('dock-menu', { key, action }),
+  sys: (what) => ipcRenderer.send('dock-sys', what),
+  onItems: (fn) => ipcRenderer.on('dock-items', (_e, d) => fn(d)),
+});

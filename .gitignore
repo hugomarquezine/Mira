@@ -1,0 +1,5 @@
+node_modules/
+test_output/
+*.log
+# roteiro pessoal de gravação (não vai pro repositório)
+GUIA_GRAVACAO_VIDEO_*.md
