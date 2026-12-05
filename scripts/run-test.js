@@ -9,5 +9,5 @@ const p = spawn(electron, [root], {
   env: { ...process.env, WINISLAND_TEST: '1' },
   stdio: 'inherit',
 });
-const kill = setTimeout(() => { console.error('[test] timeout'); p.kill(); process.exit(1); }, 90000);
+const kill = setTimeout(() => { console.error('[test] timeout'); p.kill(); process.exit(1); }, 150000);
 p.on('exit', (code) => { clearTimeout(kill); process.exit(code || 0); });

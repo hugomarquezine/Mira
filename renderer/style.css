@@ -50,7 +50,8 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: def
   transition:
     width var(--dur) var(--spring),
     height var(--dur) var(--spring),
-    border-radius var(--dur) var(--spring);
+    border-radius var(--dur) var(--spring),
+    translate 420ms cubic-bezier(0.32, 0.72, 0, 1);
   will-change: width, height;
 }
 .pill { contain: layout paint; }
@@ -61,10 +62,15 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: def
 .pill.notify   { width: 320px; height: 58px;  border-radius: 0 0 26px 26px; }
 
 /* orelhas: curvas côncavas que fundem a pílula com a borda de cima da tela (notch) */
+/* ociosa: sobe para dentro da borda da tela; encostar o mouse no topo traz de volta */
+.pill.tucked { translate: 0 calc(-100% - 48px); }
+.pill.tucked ~ .ear { translate: 0 -14px; }
+.hot { position: absolute; top: 0; left: 50%; width: 240px; height: 6px; margin-left: -120px; z-index: -1; }
+.pill.tucked ~ .hot { z-index: 10; }
 .ear {
   --half: 95px;
   position: absolute; top: 0; width: 12px; height: 12px; pointer-events: none;
-  transition: left var(--dur) var(--spring);
+  transition: left var(--dur) var(--spring), translate 420ms cubic-bezier(0.32, 0.72, 0, 1);
 }
 .ear.l { left: calc(50% - var(--half) - 11px); background: radial-gradient(circle at 0 100%, transparent 11.4px, var(--bg) 12px); }
 .ear.r { left: calc(50% + var(--half) - 1px);  background: radial-gradient(circle at 100% 100%, transparent 11.4px, var(--bg) 12px); }
@@ -293,7 +299,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: def
 .fill.hot { background: var(--orange); }
 .pc-btns { display: flex; flex-direction: column; gap: 4px; }
 /* ajustes: a engrenagem troca os medidores pelos interruptores */
-.pc-set { display: none; flex: 1; flex-direction: column; gap: 9px; }
+.pc-set { display: none; flex: 1; flex-direction: column; gap: 6px; }
 .panel.settings .pc-set { display: flex; }
 .panel.settings .meters { display: none; }
 .panel.settings #setBtn { color: var(--text); background: var(--fill-1); }

@@ -19,6 +19,7 @@ const S = {
   pomo: { total: 25 * 60, left: 25 * 60, running: false, endAt: 0 },
   claude: { sessions: [] },
   notifClaude: null,
+  autoHide: false,
 };
 
 /* ------------------------------------------------------------------ modos */
@@ -28,15 +29,41 @@ function setMode(mode) {
   pill.classList.remove('compact', 'expanded', 'notify');
   pill.classList.add(mode);
   if (mode === 'expanded') { requestAnimationFrame(moveGlider); setTimeout(updateMarquee, 360); }
+  updateTuck();
+}
+
+/* ----------------------------------------- some quando não há nada acontecendo */
+let tuckT = 0;
+const BOOT_SHOW_UNTIL = Date.now() + 5000;
+function isIdle() {
+  try { return isIdleNow(); } catch { return false; } // chamado antes de tudo carregar
+}
+function isIdleNow() {
+  return S.mode === 'compact' && !S.hovering && !notifBusy && !isPlaying() && !S.pomo.running
+    && !S.claude.sessions.some((x) => x.state === 'permission' || x.state === 'question' || x.state === 'working');
+}
+function updateTuck() {
+  clearTimeout(tuckT);
+  if (S.autoHide && isIdle()) {
+    // ao abrir o app ela fica uns segundos à vista, pra pessoa saber que está rodando
+    const delay = Math.max(1500, BOOT_SHOW_UNTIL - Date.now());
+    if (!pill.classList.contains('tucked')) tuckT = setTimeout(() => { if (S.autoHide && isIdle()) pill.classList.add('tucked'); }, delay);
+  } else pill.classList.remove('tucked');
 }
 
 function restingMode() { return S.hovering ? 'expanded' : 'compact'; }
 
 /* --------------------------------------------- hover + click-through */
 let enterT = 0, leaveT = 0;
+// faixa fininha no topo: quando a ilha está escondida, encostar o mouse ali traz ela de volta
+$('hot').addEventListener('mouseenter', () => {
+  if (!pill.classList.contains('tucked')) return;
+  pill.dispatchEvent(new MouseEvent('mouseenter'));
+});
 pill.addEventListener('mouseenter', () => {
   api.setIgnore(false);
   S.hovering = true;
+  updateTuck();
   clearTimeout(leaveT);
   clearTimeout(enterT);
   enterT = setTimeout(() => {
@@ -54,7 +81,7 @@ pill.addEventListener('mouseleave', () => {
   S.hovering = false;
   clearTimeout(enterT);
   clearTimeout(leaveT);
-  leaveT = setTimeout(() => { if (!S.hovering && S.mode === 'expanded') setMode('compact'); }, 320);
+  leaveT = setTimeout(() => { if (!S.hovering && S.mode === 'expanded') setMode('compact'); else updateTuck(); }, 320);
 });
 
 /* ------------------------------------------------------------------ abas */
@@ -148,13 +175,15 @@ function paintSettings(st) {
   if (S.hooksOn !== st.claudeHooks) { S.hooksOn = st.claudeHooks; lastListSig = ''; renderClaude(); }
   $('swStartup').setAttribute('aria-checked', String(!!st.startup));
   $('swClaude').setAttribute('aria-checked', String(!!st.claudeHooks));
+  $('swHide').setAttribute('aria-checked', String(!!st.autoHide));
+  S.autoHide = !!st.autoHide; updateTuck();
 }
 $('setBtn').addEventListener('click', async () => {
   const on = !pcPanel.classList.contains('settings');
   pcPanel.classList.toggle('settings', on);
   if (on && api.settings) paintSettings(await api.settings());
 });
-for (const [id, key] of [['swStartup', 'startup'], ['swClaude', 'claudeHooks']]) {
+for (const [id, key] of [['swStartup', 'startup'], ['swClaude', 'claudeHooks'], ['swHide', 'autoHide']]) {
   $(id).addEventListener('click', async () => {
     if (!api.setSetting) return;
     const btn = $(id);
@@ -165,6 +194,7 @@ for (const [id, key] of [['swStartup', 'startup'], ['swClaude', 'claudeHooks']])
     btn.classList.remove('busy');
     paintSettings(r);
     if (!r.ok) notify({ icon: 'i-x', title: 'Não deu certo', sub: r.error || '', color: 'white', ms: 3200 });
+    else if (key === 'autoHide') notify({ icon: 'i-check', title: want ? 'Some quando não há nada' : 'Fica sempre visível', sub: want ? 'Encoste o mouse no topo para trazer de volta' : '', color: 'green', ms: 3000 });
     else if (key === 'startup') notify({ icon: 'i-check', title: want ? 'Abre junto com o Windows' : 'Não abre mais com o Windows', color: 'green' });
     else notify({ buddy: want ? 'done' : 'sleep', title: want ? 'Avisos do Claude ligados' : 'Avisos do Claude desligados', sub: want ? 'Reinicie as sessões do Claude já abertas' : '', color: 'green', ms: 3000 });
   });
@@ -377,6 +407,7 @@ function renderCompact() {
   show('cFocus', !cl && pomo);
   show('cNote', !buddyState && !pomo && S.media.active && !hasArt);
   show('cDot', !buddyState && !pomo && !S.media.active);
+  updateTuck();
 }
 
 /* -------------------------------------------------------------- PC */

@@ -13,7 +13,7 @@ const DATA_DIR = path.join(app.getPath('appData'), 'WinIsland');
 
 // ------------------------------------------------------------------ config
 const CONFIG = (() => {
-  const def = { island: true, dock: true, hideTaskbar: true, claudeMonitor: true, claudeSound: true, claudeDoneAlerts: true };
+  const def = { island: true, dock: true, hideTaskbar: true, claudeMonitor: true, claudeSound: true, claudeDoneAlerts: true, autoHide: true };
   // config.json do projeto e, por cima, %APPDATA%\WinIsland\config.json (no app instalado é o único editável)
   let cfg = { ...def };
   for (const f of [path.join(ROOT, 'config.json'), path.join(DATA_DIR, 'config.json')]) {
@@ -699,6 +699,18 @@ async function runSelfTest() {
     island.webContents.sendInputEvent({ type: 'mouseMove', x: 230, y: 190 });
     await wait(700);
     log('[test] mouse saiu:', await island.webContents.executeJavaScript('S.mode'));
+    // ociosa: sem música, foco ou Claude, a ilha sobe e some; encostar no topo traz de volta
+    await island.webContents.executeJavaScript(`S.autoHide = true; S.hovering = false; S.media.active = false; S.pomo.running = false; S.claude.sessions = []; renderCompact(); updateTuck(); true`);
+    await wait(2200);
+    const tucked = await island.webContents.executeJavaScript(`pill.classList.contains('tucked')`);
+    await shoot(island, 'tucked');
+    await island.webContents.executeJavaScript(`document.getElementById('hot').dispatchEvent(new MouseEvent('mouseenter')); true`);
+    await wait(800);
+    const back = await island.webContents.executeJavaScript(`[pill.classList.contains('tucked'), S.mode]`);
+    await shoot(island, 'tucked-reveal');
+    log('[test] ociosa escondida:', tucked, '| encostou no topo -> escondida/modo:', JSON.stringify(back));
+    await island.webContents.executeJavaScript(`S.autoHide = false; pill.dispatchEvent(new MouseEvent('mouseleave')); updateTuck(); true`);
+    await wait(500);
   }
   if (dock) {
     const pos = await dock.webContents.executeJavaScript(`(() => { const b = [...document.querySelectorAll('.app')].find(x => x.classList.contains('multi')) || document.querySelector('.app'); const r = b.getBoundingClientRect(); return [Math.round(r.left + r.width/2), Math.round(r.top + r.height/2)]; })()`);
@@ -776,12 +788,23 @@ function setStartup(on) {
   if (!ok) throw new Error('não consegui criar o atalho de inicialização');
   return startupOn();
 }
-const settingsNow = () => ({ startup: startupOn(), claudeHooks: hooks.status() });
+const settingsNow = () => ({ startup: startupOn(), claudeHooks: hooks.status(), autoHide: TEST ? false : CONFIG.autoHide !== false });
+// grava só a chave mudada no config.json do usuário (%APPDATA%\WinIsland), mantendo o resto
+function saveUserConfig(key, value) {
+  const f = path.join(DATA_DIR, 'config.json');
+  let cur = {};
+  try { cur = JSON.parse(fs.readFileSync(f, 'utf8')); } catch {}
+  cur[key] = value;
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  fs.writeFileSync(f, JSON.stringify(cur, null, 2));
+  CONFIG[key] = value;
+}
 ipcMain.handle('settings-get', () => settingsNow());
 ipcMain.handle('settings-set', (_e, { key, value }) => {
   try {
     if (key === 'startup') setStartup(!!value);
     else if (key === 'claudeHooks') value ? hooks.install() : hooks.remove();
+    else if (key === 'autoHide') saveUserConfig('autoHide', !!value);
     log('ajuste', key, value);
     return { ok: true, ...settingsNow() };
   } catch (e) {

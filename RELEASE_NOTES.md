@@ -1,3 +1,6 @@
+## Novidades da 1.0.2
+- Quando não há nada acontecendo (sem música, foco ou Claude), a ilha **some para dentro da borda da tela**. Encoste o mouse no topo, no meio da tela, e ela volta. Dá para desligar em *PC → engrenagem → Sumir quando ociosa*.
+
 ## Novidades da 1.0.1
 - A ilha agora fica **colada no topo da tela**, com cantos curvos que se fundem à borda (estilo notch).
 
