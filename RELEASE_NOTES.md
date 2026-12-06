@@ -1,3 +1,7 @@
+## Novidades da 1.0.13
+
+- O botão de pesquisa (lupa) saiu do dock. Ficou só o botão Iniciar antes dos apps.
+
 ## Novidades da 1.0.12
 
 - Corrigido: "Fechar janela" no menu do botão direito do dock parecia não fazer nada em apps minimizados com trabalho não salvo (ex.: Bambu Studio). O app perguntava "Salvar?" numa janela escondida. Agora o dock restaura a janela antes de fechar e traz a pergunta pra frente.

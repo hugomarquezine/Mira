@@ -777,7 +777,6 @@ ipcMain.on('dock-menu', async (_e, { key, action }) => {
 // teclas do sistema (Win = 0x5B)
 const SYS = {
   start: () => helper.call('key', 0x5B),
-  search: () => helper.call('combo', 0x5B, 0x53),      // Win+S
   quick: () => helper.call('combo', 0x5B, 0x41),       // Win+A  (Wi-Fi, som, bateria)
   notif: () => helper.call('combo', 0x5B, 0x4E),       // Win+N  (notificações + calendário)
   desktop: () => helper.call('combo', 0x5B, 0x44),     // Win+D
