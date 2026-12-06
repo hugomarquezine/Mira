@@ -31,6 +31,10 @@ public static class WinNative
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
     [DllImport("user32.dll")] static extern bool BringWindowToTop(IntPtr h);
+    [DllImport("user32.dll")] static extern bool AttachThreadInput(uint a, uint b, bool attach);
+    [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+    [DllImport("user32.dll")] static extern void SwitchToThisWindow(IntPtr h, bool altTab);
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint f);
     [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int c);
     [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
     [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr h);
@@ -297,9 +301,29 @@ public static class WinNative
         IntPtr h = new IntPtr(hwnd);
         if (!IsWindow(h)) return false;
         if (IsIconic(h)) ShowWindow(h, 9); // SW_RESTORE
-        AltTap(); // libera o foreground lock do Windows
+        // 1) Alt "fantasma" libera a trava de foco do Windows
+        AltTap();
         BringWindowToTop(h);
-        return SetForegroundWindow(h);
+        if (SetForegroundWindow(h) && GetForegroundWindow() == h) return true;
+        // 2) se a trava segurou: gruda na fila de entrada da janela da frente e pede de novo
+        uint dummy;
+        uint fgThread = GetWindowThreadProcessId(GetForegroundWindow(), out dummy);
+        uint me = GetCurrentThreadId();
+        bool attached = fgThread != 0 && fgThread != me && AttachThreadInput(me, fgThread, true);
+        try
+        {
+            AltTap();
+            BringWindowToTop(h);
+            ShowWindow(h, IsIconic(h) ? 9 : 5);
+            SetForegroundWindow(h);
+        }
+        finally { if (attached) AttachThreadInput(me, fgThread, false); }
+        if (GetForegroundWindow() == h) return true;
+        // 3) último recurso: o mesmo caminho do Alt+Tab do Windows, e pelo menos traz a janela pra cima
+        SwitchToThisWindow(h, true);
+        SetWindowPos(h, new IntPtr(-1), 0, 0, 0, 0, 0x0003 | 0x0040); // TOPMOST, sem mover/redimensionar
+        SetWindowPos(h, new IntPtr(-2), 0, 0, 0, 0, 0x0003 | 0x0040); // e tira o topmost
+        return GetForegroundWindow() == h;
     }
 
     public static bool Minimize(long hwnd)

@@ -1,3 +1,7 @@
+## Novidades da 1.0.11
+
+- Corrigido: às vezes o clique no dock chegava, mas o Windows recusava trazer o app pra frente (a trava de foco do Windows). Agora, se a primeira tentativa falhar, o dock tenta mais dois caminhos, o último igual ao Alt+Tab do próprio Windows.
+
 ## Novidades da 1.0.10
 
 - Corrigido de vez: depois de sair da tela cheia (YouTube, jogo) o dock parava de abrir apps. Na tela cheia, a ilha e o dock agora só ficam invisíveis em vez de serem fechados e reabertos, que era o que fazia o Windows perder o clique.
