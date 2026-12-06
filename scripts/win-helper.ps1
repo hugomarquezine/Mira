@@ -64,6 +64,7 @@ while ($true) {
             'activate'   { Reply $id (Bool ([WinNative]::Activate([long]$p[2]))) }
             'minimize'   { Reply $id (Bool ([WinNative]::Minimize([long]$p[2]))) }
             'close'      { Reply $id (Bool ([WinNative]::Close([long]$p[2]))) }
+            'reveal'     { Reply $id (Bool ([WinNative]::Reveal([long]$p[2]))) }
             'key'        { [WinNative]::Key([int]$p[2]); Reply $id 'true' }
             'combo'      { [WinNative]::Combo([int]$p[2], [int]$p[3]); Reply $id 'true' }
             'fileicon'   { Reply $id (Str ([WinNative]::FileIcon($p[2], [int]$p[3], [int]$p[4]))) }

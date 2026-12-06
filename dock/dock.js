@@ -145,6 +145,7 @@ let menuKey = null, menuT = 0;
 function openMenu(btn) {
   const it = items.find((x) => x.key === btn.dataset.key);
   if (!it) return;
+  clearTimeout(menuT); // um fechamento agendado antes não pode apagar o menu recém-aberto
   menuKey = it.key;
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   let html = `<div class="mh">${esc(it.name)}</div>`;

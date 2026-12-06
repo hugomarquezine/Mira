@@ -746,16 +746,31 @@ ipcMain.on('dock-click', async (_e, { key, button }) => {
   setTimeout(pollWindows, 120);
 });
 
+// fecha janelas; se alguma ficar (o app perguntou "salvar?"), traz a pergunta pra frente
+async function closeWindows(hwnds) {
+  for (const h of hwnds) {
+    try { log('fechar', h, '→', await helper.call('close', h)); } catch (e) { log('erro ao fechar:', e.message); }
+  }
+  setTimeout(async () => {
+    for (const h of hwnds) {
+      try { if (await helper.call('reveal', h)) { log('janela', h, 'pediu confirmação: trazendo pra frente'); break; } } catch {}
+    }
+    pollWindows();
+  }, 700);
+}
+
 ipcMain.on('dock-window', async (_e, { hwnd, action }) => {
-  try { await helper.call(action === 'close' ? 'close' : 'activate', hwnd); } catch {}
+  if (action === 'close') return closeWindows([hwnd]);
+  try { await helper.call('activate', hwnd); } catch {}
   setTimeout(pollWindows, 150);
 });
 
 ipcMain.on('dock-menu', async (_e, { key, action }) => {
   const it = findItem(key);
   if (!it) return;
+  log('menu do dock:', key, action);
   if (action === 'new') launch(it);
-  if (action === 'close') for (const w of it.windows) helper.call('close', w.hwnd).catch(() => {});
+  if (action === 'close') return closeWindows(it.windows.map((w) => w.hwnd));
   setTimeout(pollWindows, 300);
 });
 

@@ -1,3 +1,8 @@
+## Novidades da 1.0.12
+
+- Corrigido: "Fechar janela" no menu do botão direito do dock parecia não fazer nada em apps minimizados com trabalho não salvo (ex.: Bambu Studio). O app perguntava "Salvar?" numa janela escondida. Agora o dock restaura a janela antes de fechar e traz a pergunta pra frente.
+- O menu do botão direito não some mais sozinho logo depois de abrir.
+
 ## Novidades da 1.0.11
 
 - Corrigido: às vezes o clique no dock chegava, mas o Windows recusava trazer o app pra frente (a trava de foco do Windows). Agora, se a primeira tentativa falhar, o dock tenta mais dois caminhos, o último igual ao Alt+Tab do próprio Windows.

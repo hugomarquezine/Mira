@@ -21,6 +21,7 @@ public static class WinNative
     [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc cb, IntPtr l);
     [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr p, EnumProc cb, IntPtr l);
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll")] static extern IntPtr GetLastActivePopup(IntPtr h);
     [DllImport("user32.dll")] static extern bool IsWindow(IntPtr h);
     [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, uint cmd);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
@@ -335,7 +336,21 @@ public static class WinNative
     public static bool Close(long hwnd)
     {
         IntPtr h = new IntPtr(hwnd);
-        return IsWindow(h) && PostMessage(h, 0x0010, IntPtr.Zero, IntPtr.Zero); // WM_CLOSE
+        if (!IsWindow(h)) return false;
+        // minimizada: o app pode perguntar "salvar?" numa janela que fica escondida atrás dela.
+        // Restaura antes (como a barra do Windows faz), pra pergunta aparecer.
+        if (IsIconic(h)) ShowWindow(h, 9); // SW_RESTORE
+        return PostMessage(h, 0x0112, new IntPtr(0xF060), IntPtr.Zero); // WM_SYSCOMMAND SC_CLOSE
+    }
+
+    // se a janela não fechou (pediu confirmação), traz a pergunta pra frente
+    public static bool Reveal(long hwnd)
+    {
+        IntPtr h = new IntPtr(hwnd);
+        if (!IsWindow(h) || !IsWindowVisible(h)) return false;
+        IntPtr p = GetLastActivePopup(h);
+        if (p == IntPtr.Zero || !IsWindowVisible(p)) p = h;
+        return Activate(p.ToInt64());
     }
 
     public static void Key(int vk)
