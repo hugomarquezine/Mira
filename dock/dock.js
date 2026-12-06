@@ -188,20 +188,31 @@ function tickClock() {
 tickClock();
 setInterval(tickClock, 1000);
 
-function net() { $('netIco').innerHTML = `<use href="#${navigator.onLine ? 'i-wifi' : 'i-offline'}"/>`; }
+// o main conta o tipo de rede (com fio / Wi-Fi) e se o PC tem bateria
+let tray = { net: 'wifi', battery: false };
+function trayTip() {
+  const rede = !navigator.onLine || tray.net === 'none' ? 'Sem internet' : tray.net === 'wired' ? 'Rede com fio' : 'Wi-Fi';
+  $('trayStatus').dataset.tip = tray.battery ? `${rede}, som e bateria` : `${rede} e som`;
+}
+function net() {
+  const ico = !navigator.onLine || tray.net === 'none' ? 'i-offline' : tray.net === 'wired' ? 'i-wired' : 'i-wifi';
+  $('netIco').innerHTML = `<use href="#${ico}"/>`;
+  trayTip();
+}
 addEventListener('online', net); addEventListener('offline', net); net();
+if (api.onTray) api.onTray((d) => { if (d) { tray = d; net(); if (window.__batUpd) window.__batUpd(); } });
 
 if (navigator.getBattery) {
   navigator.getBattery().then((b) => {
     const upd = () => {
-      const desktop = b.charging && b.level === 1 && b.chargingTime === 0; // PC sem bateria
-      $('bat').classList.toggle('hidden', desktop);
+      $('bat').classList.toggle('hidden', !tray.battery); // PC de mesa: sem bateria, sem ícone
       const pct = Math.round(b.level * 100);
       $('batFill').style.width = Math.max(1, 11.2 * b.level) + 'px';
       $('batTxt').textContent = pct + '%';
       $('bat').classList.toggle('low', pct <= 20 && !b.charging);
     };
     ['levelchange', 'chargingchange', 'chargingtimechange'].forEach((ev) => b.addEventListener(ev, upd));
+    window.__batUpd = upd;
     upd();
   });
 }

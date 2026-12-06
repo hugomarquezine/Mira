@@ -88,6 +88,7 @@ while ($true) {
             'setautohide'{ [WinNative]::SetAutoHide($p[2] -eq '1'); Reply $id 'true' }
             'taskbar'    { [WinNative]::ShowTaskbar($p[2] -eq 'show'); Reply $id 'true' }
             'taskbarvis' { Reply $id (Bool ([WinNative]::TaskbarVisible())) }
+            'trayinfo'   { Reply $id ([WinNative]::TrayInfo()) }
             'taskbarexists' { Reply $id (Bool ([WinNative]::TaskbarExists())) }
             'appbar'     { Reply $id ([WinNative]::AppBar([long]$p[2], [int]$p[3])) }
             'appbarrm'   { [WinNative]::AppBarRemove([long]$p[2]); Reply $id 'true' }

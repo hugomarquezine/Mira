@@ -1059,7 +1059,20 @@ app.whenReady().then(async () => {
   helper = new Helper();
   if (CONFIG.island) { createIsland(); startMediaWatcher(); setInterval(sampleSystem, 1500); }
   if (CONFIG.island && CONFIG.claudeMonitor) startClaudeServer();
-  if (CONFIG.dock) { loadPins(); createDock(); setInterval(loadPins, 30000); }
+  if (CONFIG.dock) {
+    loadPins(); createDock(); setInterval(loadPins, 30000);
+    // bandeja: rede com fio ou Wi-Fi, e se o PC tem bateria (PC de mesa não mostra)
+    let lastTray = '';
+    const pushTray = async (force) => {
+      try {
+        const info = await helper.call('trayinfo');
+        const k = JSON.stringify(info);
+        if (force || k !== lastTray) { lastTray = k; send(dock, 'tray-info', info); }
+      } catch {}
+    };
+    dock.webContents.on('did-finish-load', () => pushTray(true));
+    setInterval(pushTray, 5000);
+  }
   placeWindows();
 
   setInterval(pollWindows, 700);

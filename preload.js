@@ -24,5 +24,6 @@ contextBridge.exposeInMainWorld('dockApi', {
   menu: (key, action) => ipcRenderer.send('dock-menu', { key, action }),
   sys: (what) => ipcRenderer.send('dock-sys', what),
   onItems: (fn) => ipcRenderer.on('dock-items', (_e, d) => fn(d)),
+  onTray: (fn) => ipcRenderer.on('tray-info', (_e, d) => fn(d)),
   onWake: (fn) => ipcRenderer.on('wake', () => fn()),
 });

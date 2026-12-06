@@ -1,3 +1,9 @@
+## Novidades da 1.0.15
+
+- A bandeja do dock agora mostra um ícone de rede com fio quando o PC está no cabo, em vez do Wi-Fi.
+- PC de mesa (sem bateria) não mostra mais o ícone de bateria. Agora isso vem direto do Windows, não de um palpite.
+- A dica da bandeja mostra o que está ali de verdade, por exemplo "Rede com fio e som".
+
 ## Novidades da 1.0.14
 
 - Abre bem mais rápido com o Windows. Antes a ilha ficava num atalho da pasta Inicializar, que o Windows abre por último (às vezes mais de 1 minuto depois do login). Agora ela vira uma tarefa "ao fazer logon", que roda logo no login. Quem já tinha o início com o Windows ligado é trocado automaticamente.

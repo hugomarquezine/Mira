@@ -422,6 +422,39 @@ public static class WinNative
         SHAppBarMessage(10, ref d); // ABM_SETSTATE
     }
 
+    // ------------------------------------------------------------------ bandeja: tipo de rede e bateria
+    [StructLayout(LayoutKind.Sequential)]
+    struct SYSTEM_POWER_STATUS { public byte ACLineStatus, BatteryFlag, BatteryLifePercent, SystemStatusFlag; public int BatteryLifeTime, BatteryFullLifeTime; }
+    [DllImport("kernel32.dll")] static extern bool GetSystemPowerStatus(out SYSTEM_POWER_STATUS s);
+
+    // {"net":"wired|wifi|none","battery":true|false}
+    public static string TrayInfo()
+    {
+        string net = "none";
+        try
+        {
+            bool wifi = false, wired = false;
+            foreach (var ni in System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces())
+            {
+                if (ni.OperationalStatus != System.Net.NetworkInformation.OperationalStatus.Up) continue;
+                if (ni.GetIPProperties().GatewayAddresses.Count == 0) continue; // só a que leva pra internet
+                var t = ni.NetworkInterfaceType;
+                if (t == System.Net.NetworkInformation.NetworkInterfaceType.Wireless80211) wifi = true;
+                else if (t == System.Net.NetworkInformation.NetworkInterfaceType.Ethernet || t == System.Net.NetworkInformation.NetworkInterfaceType.GigabitEthernet || t == System.Net.NetworkInformation.NetworkInterfaceType.FastEthernetT)
+                {
+                    string d = (ni.Description + " " + ni.Name).ToLowerInvariant();
+                    if (d.Contains("virtual") || d.Contains("vpn") || d.Contains("hyper-v") || d.Contains("vmware") || d.Contains("tap-") || d.Contains("wsl")) continue;
+                    wired = true;
+                }
+            }
+            net = wired ? "wired" : wifi ? "wifi" : "none";
+        }
+        catch { }
+        SYSTEM_POWER_STATUS s;
+        bool battery = GetSystemPowerStatus(out s) && (s.BatteryFlag & 128) == 0 && s.BatteryFlag != 255;
+        return "{\"net\":\"" + net + "\",\"battery\":" + (battery ? "true" : "false") + "}";
+    }
+
     public static bool TaskbarExists() { return Tray() != IntPtr.Zero; }
     public static bool TaskbarVisible() { IntPtr t = Tray(); return t != IntPtr.Zero && IsWindowVisible(t); }
 
