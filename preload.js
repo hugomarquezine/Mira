@@ -27,6 +27,6 @@ contextBridge.exposeInMainWorld('dockApi', {
   onTray: (fn) => ipcRenderer.on('tray-info', (_e, d) => fn(d)),
   onRecycle: (fn) => ipcRenderer.on('recycle', (_e, d) => fn(d)),
   trash: (action) => ipcRenderer.send('dock-trash', action),
-  trashFiles: (files) => ipcRenderer.send('dock-trash-files', [...files].map((f) => webUtils.getPathForFile(f)).filter(Boolean)),
+  trashFiles: (files) => ipcRenderer.send('dock-trash-files', Array.from(files || []).map((f) => { try { return webUtils.getPathForFile(f); } catch { return ''; } }).filter(Boolean)),
   onWake: (fn) => ipcRenderer.on('wake', () => fn()),
 });

@@ -273,7 +273,7 @@ trashBtn.addEventListener('dragover', (e) => { e.preventDefault(); e.dataTransfe
 trashBtn.addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; trashBtn.classList.remove('over'); } });
 trashBtn.addEventListener('drop', (e) => {
   e.preventDefault(); dragDepth = 0; trashBtn.classList.remove('over');
-  if (e.dataTransfer.files.length && api.trashFiles) { api.trashFiles(e.dataTransfer.files); gulp(); }
+  if (e.dataTransfer.files.length && api.trashFiles) { api.trashFiles(Array.from(e.dataTransfer.files)); gulp(); }
 });
 // soltar fora da lixeira não abre o arquivo dentro do dock
 document.addEventListener('dragover', (e) => e.preventDefault());

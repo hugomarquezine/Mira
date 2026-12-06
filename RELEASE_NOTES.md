@@ -1,3 +1,7 @@
+## Novidades da 1.0.18
+
+- Arrastar arquivos do Explorer pra lixeira do dock agora funciona (eles vão pra Lixeira do Windows e dá pra restaurar).
+
 ## Novidades da 1.0.17
 
 - Lixeira no dock, no estilo do Mac: cesto de malha prateado que mostra papéis quando tem algo dentro. Clique abre a Lixeira; botão direito → "Esvaziar lixeira…" (pede confirmação). Dá pra arrastar arquivos do Explorer pra cima dela.
