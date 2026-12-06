@@ -455,6 +455,30 @@ public static class WinNative
         return "{\"net\":\"" + net + "\",\"battery\":" + (battery ? "true" : "false") + "}";
     }
 
+    // ------------------------------------------------------------------ lixeira
+    [StructLayout(LayoutKind.Sequential, Pack = 8)]
+    struct SHQUERYRBINFO { public int cbSize; public long i64Size; public long i64NumItems; }
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern int SHQueryRecycleBin(string root, ref SHQUERYRBINFO info);
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern int SHEmptyRecycleBin(IntPtr h, string root, uint flags);
+
+    // {"count":N,"size":bytes} de todos os discos
+    public static string RecycleInfo()
+    {
+        var q = new SHQUERYRBINFO(); q.cbSize = Marshal.SizeOf(typeof(SHQUERYRBINFO));
+        if (SHQueryRecycleBin(null, ref q) != 0) return "{\"count\":0,\"size\":0}";
+        return "{\"count\":" + q.i64NumItems + ",\"size\":" + q.i64Size + "}";
+    }
+
+    // esvazia em outra thread (a confirmação já foi feita no menu do dock), sem travar o auxiliar
+    public static bool EmptyRecycle()
+    {
+        var t = new System.Threading.Thread(() => { try { SHEmptyRecycleBin(IntPtr.Zero, null, 1 | 2); } catch { } }); // sem pergunta, sem janela de progresso; com som
+        t.SetApartmentState(System.Threading.ApartmentState.STA);
+        t.IsBackground = true;
+        t.Start();
+        return true;
+    }
+
     public static bool TaskbarExists() { return Tray() != IntPtr.Zero; }
     public static bool TaskbarVisible() { IntPtr t = Tray(); return t != IntPtr.Zero && IsWindowVisible(t); }
 

@@ -1,4 +1,4 @@
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 contextBridge.exposeInMainWorld('island', {
   setIgnore: (ignore) => ipcRenderer.send('set-ignore', !!ignore),
@@ -25,5 +25,8 @@ contextBridge.exposeInMainWorld('dockApi', {
   sys: (what) => ipcRenderer.send('dock-sys', what),
   onItems: (fn) => ipcRenderer.on('dock-items', (_e, d) => fn(d)),
   onTray: (fn) => ipcRenderer.on('tray-info', (_e, d) => fn(d)),
+  onRecycle: (fn) => ipcRenderer.on('recycle', (_e, d) => fn(d)),
+  trash: (action) => ipcRenderer.send('dock-trash', action),
+  trashFiles: (files) => ipcRenderer.send('dock-trash-files', [...files].map((f) => webUtils.getPathForFile(f)).filter(Boolean)),
   onWake: (fn) => ipcRenderer.on('wake', () => fn()),
 });

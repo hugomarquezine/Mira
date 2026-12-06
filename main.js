@@ -813,6 +813,39 @@ ipcMain.on('dock-menu', async (_e, { key, action }) => {
   setTimeout(pollWindows, 300);
 });
 
+// ------------------------------------------------------------------ lixeira do dock
+let lastRecycle = '';
+async function pushRecycle(force) {
+  if (!dock || dock.isDestroyed()) return;
+  try {
+    const info = await helper.call('recycleinfo');
+    const k = JSON.stringify(info);
+    if (force === true || k !== lastRecycle) { lastRecycle = k; send(dock, 'recycle', info); }
+  } catch {}
+}
+ipcMain.on('dock-trash', async (_e, action) => {
+  log('lixeira:', action);
+  if (action === 'open') {
+    try {
+      const p = spawn(path.join(process.env.WINDIR || 'C:\\Windows', 'explorer.exe'), ['shell:RecycleBinFolder'], { detached: true, stdio: 'ignore' });
+      p.on('error', () => {}); p.unref();
+    } catch (e) { log('erro ao abrir a lixeira:', e.message); }
+  }
+  if (action === 'empty') {
+    try { await helper.call('recycleempty'); } catch (e) { log('erro ao esvaziar:', e.message); }
+    for (const ms of [400, 1200, 3000]) setTimeout(pushRecycle, ms);
+  }
+});
+// arquivos soltos em cima da lixeira vão pra lixeira do Windows (dá pra restaurar)
+ipcMain.on('dock-trash-files', async (_e, paths) => {
+  if (!Array.isArray(paths)) return;
+  for (const p of paths) {
+    if (typeof p !== 'string' || !path.isAbsolute(p)) continue;
+    try { await shell.trashItem(p); log('pra lixeira:', p); } catch (e) { log('erro ao mandar pra lixeira:', p, e.message); }
+  }
+  pushRecycle();
+});
+
 // teclas do sistema (Win = 0x5B)
 const SYS = {
   start: () => helper.call('key', 0x5B),
@@ -1107,8 +1140,9 @@ app.whenReady().then(async () => {
         if (force || k !== lastTray) { lastTray = k; send(dock, 'tray-info', info); }
       } catch {}
     };
-    dock.webContents.on('did-finish-load', () => pushTray(true));
+    dock.webContents.on('did-finish-load', () => { pushTray(true); pushRecycle(true); });
     setInterval(pushTray, 5000);
+    setInterval(pushRecycle, 3000);
   }
   placeWindows();
 

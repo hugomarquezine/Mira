@@ -97,6 +97,18 @@ button { font: inherit; color: inherit; background: none; border: 0; outline: no
   75% { transform: translateY(-3px); }
 }
 
+/* lixeira */
+.trash .bin { width: 31px; height: 31px; overflow: visible; transition: transform 260ms var(--spring); filter: drop-shadow(0 1.5px 1.5px rgba(0,0,0,.35)); }
+.trash:hover .bin { transform: translateY(-2px) scale(1.06); }
+.trash:active .bin { transform: scale(0.86); transition-duration: 120ms; }
+.trash.over { background: var(--fill-2); }
+.trash.over .bin { transform: translateY(-3px) scale(1.14); }
+.trash.gulp .bin { animation: gulp 520ms var(--spring); }
+@keyframes gulp { 0% { transform: scale(1); } 30% { transform: scale(1.12, .9); } 60% { transform: scale(.96, 1.05); } 100% { transform: scale(1); } }
+.menu .mi.off { color: var(--text-2); }
+.menu .mi.off:hover { background: none; }
+.menu .mi.confirm { background: rgba(255,105,97,.12); font-weight: 600; }
+
 /* ============ BANDEJA (direita) ============ */
 .tray {
   position: absolute; right: 8px; bottom: 6px;
@@ -126,6 +138,12 @@ button { font: inherit; color: inherit; background: none; border: 0; outline: no
   display: flex; flex-direction: column; align-items: flex-end; justify-content: center; gap: 1px;
   font-variant-numeric: tabular-nums;
 }
+/* faixinha "mostrar área de trabalho", à direita da hora */
+.peek { width: 10px; height: 44px; margin-left: 1px; margin-right: -3px; border-radius: 6px; display: grid; place-items: center; transition: background 150ms ease; }
+.peek i { width: 1px; height: 22px; border-radius: 1px; background: var(--edge); transition: background 150ms ease, height 220ms var(--spring); }
+.peek:hover { background: var(--fill-1); }
+.peek:hover i { background: rgba(235,235,245,.45); height: 28px; }
+.peek:active { background: var(--fill-2); }
 #tTime { font-size: 12.5px; font-weight: 600; line-height: 1.15; }
 #tDate { font-size: 11px; color: var(--text-2); line-height: 1.15; }
 

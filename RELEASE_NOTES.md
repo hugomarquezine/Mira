@@ -1,3 +1,8 @@
+## Novidades da 1.0.17
+
+- Lixeira no dock, no estilo do Mac: cesto de malha prateado que mostra papéis quando tem algo dentro. Clique abre a Lixeira; botão direito → "Esvaziar lixeira…" (pede confirmação). Dá pra arrastar arquivos do Explorer pra cima dela.
+- Faixinha à direita da hora que mostra a área de trabalho, como no Windows.
+
 ## Novidades da 1.0.16
 
 - Fixar e remover apps direto pelo dock: botão direito no ícone → "Fixar no dock" ou "Remover do dock". Funciona com apps normais, apps da Microsoft Store e perfis do Chrome. A barra do Windows não muda: a lista do dock fica separada.

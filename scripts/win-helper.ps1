@@ -89,6 +89,8 @@ while ($true) {
             'taskbar'    { [WinNative]::ShowTaskbar($p[2] -eq 'show'); Reply $id 'true' }
             'taskbarvis' { Reply $id (Bool ([WinNative]::TaskbarVisible())) }
             'trayinfo'   { Reply $id ([WinNative]::TrayInfo()) }
+            'recycleinfo'  { Reply $id ([WinNative]::RecycleInfo()) }
+            'recycleempty' { Reply $id (Bool ([WinNative]::EmptyRecycle())) }
             'taskbarexists' { Reply $id (Bool ([WinNative]::TaskbarExists())) }
             'appbar'     { Reply $id ([WinNative]::AppBar([long]$p[2], [int]$p[3])) }
             'appbarrm'   { [WinNative]::AppBarRemove([long]$p[2]); Reply $id 'true' }
