@@ -640,10 +640,21 @@ async function pollWindows() {
   } catch {} finally { polling = false; }
 }
 
+// fixar/remover pelo próprio dock: por cima dos fixados da barra do Windows, sem mexer nela.
+// add = apps fixados aqui; hide = fixados da barra do Windows que a pessoa tirou do dock.
+const DOCK_PINS_FILE = path.join(DATA_DIR, 'dock-pins.json');
+let dockPins = { add: [], hide: [] };
+try { dockPins = { add: [], hide: [], ...JSON.parse(fs.readFileSync(DOCK_PINS_FILE, 'utf8')) }; } catch {}
+function saveDockPins() {
+  try { fs.mkdirSync(DATA_DIR, { recursive: true }); fs.writeFileSync(DOCK_PINS_FILE, JSON.stringify(dockPins, null, 2)); } catch (e) { log('erro ao salvar fixados:', e.message); }
+}
+
 async function pushDock(st) {
   const items = [];
   const byExe = new Map();
+  const hidden = new Set(dockPins.hide);
   for (const p of pins) {
+    if (hidden.has(p.key)) continue;
     const it = { key: p.key, name: p.name, pinned: true, lnk: p.lnk, exe: p.exe, windows: [] };
     items.push(it);
     if (p.exe) byExe.set(norm(p.exe), it);
@@ -652,6 +663,14 @@ async function pushDock(st) {
       p.exe && { file: p.exe },
       { file: p.lnk },
     ].filter(Boolean));
+  }
+  for (const a of dockPins.add) {
+    if (byExe.has(norm(a.group))) continue; // já fixado na barra do Windows
+    const it = { key: 'pin:' + norm(a.group), name: a.name, pinned: true, exe: a.exe || '', windows: [], icon: a.icon || null };
+    if (a.aumid) it.aumid = a.aumid;
+    if (a.cmd) it.cmd = a.cmd;
+    items.push(it);
+    byExe.set(norm(a.group), it);
   }
   for (const w of st.windows) {
     // app da Store (Calculadora, Configurações…): agrupa pelo id do app (AUMID) e usa o logo oficial do pacote
@@ -664,6 +683,9 @@ async function pushDock(st) {
     if (!it) {
       it = { key: 'run:' + norm(groupKey || String(w.hwnd)), name: (prof && prof.name) || w.name || w.title, pinned: false, exe: frameHost ? '' : w.exe, windows: [] };
       if (prof) it.cmd = prof.cmd;
+      if (w.aumid) it.aumid = w.aumid;
+      // dá pra fixar quem sabe reabrir sozinho: exe normal, app da Store (AUMID) ou perfil do navegador
+      if (!frameHost || w.aumid) { it.group = groupKey; it.pinnable = !!(prof || w.aumid || (w.exe && !/\\WindowsApps\\/i.test(w.exe))); }
       items.push(it);
       byExe.set(norm(groupKey), it);
       const store = !!w.aumid || frameHost || /\\WindowsApps\\/i.test(w.exe || '');
@@ -717,7 +739,8 @@ function launch(it) {
       return;
     }
   }
-  const target = it.lnk || it.exe;
+  // app da Store: abre pelo id do app, como o Menu Iniciar faz
+  const target = it.lnk || (it.aumid ? 'shell:AppsFolder\\' + it.aumid : it.exe);
   if (!target || /^(uwp|aumid):/i.test(target)) return;
   log('abrir', target);
   try {
@@ -772,6 +795,20 @@ ipcMain.on('dock-menu', async (_e, { key, action }) => {
   if (!it) return;
   log('menu do dock:', key, action);
   if (action === 'new') launch(it);
+  if (action === 'pin' && it.pinnable && it.group) {
+    dockPins.hide = dockPins.hide.filter((k) => k !== 'pin:' + norm(it.group) && k !== 'pin:' + norm(it.exe));
+    if (!dockPins.add.some((a) => norm(a.group) === norm(it.group))) {
+      dockPins.add.push({ group: it.group, name: it.name, exe: it.exe || '', aumid: it.aumid || '', cmd: it.cmd || '', icon: it.icon || '' });
+    }
+    saveDockPins();
+  }
+  if (action === 'unpin' && it.pinned) {
+    const before = dockPins.add.length;
+    dockPins.add = dockPins.add.filter((a) => 'pin:' + norm(a.group) !== key);
+    if (dockPins.add.length === before && !dockPins.hide.includes(key)) dockPins.hide.push(key); // veio da barra do Windows
+    saveDockPins();
+  }
+  if (action === 'pin' || action === 'unpin') { lastDockJson = ''; setTimeout(pollWindows, 50); return; }
   if (action === 'close') return closeWindows(it.windows.map((w) => w.hwnd));
   setTimeout(pollWindows, 300);
 });

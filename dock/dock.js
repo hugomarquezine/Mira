@@ -158,6 +158,8 @@ function openMenu(btn) {
   }
   if (it.windows.length) html += '<div class="msep"></div>';
   html += `<button class="mi" data-act="new"><span>${it.running ? 'Nova janela' : 'Abrir'}</span></button>`;
+  if (it.pinned) html += '<button class="mi" data-act="unpin"><span>Remover do dock</span></button>';
+  else if (it.pinnable) html += '<button class="mi" data-act="pin"><span>Fixar no dock</span></button>';
   if (it.windows.length) html += `<button class="mi danger" data-act="close"><span>${it.windows.length > 1 ? 'Fechar todas as janelas' : 'Fechar janela'}</span></button>`;
   menu.innerHTML = html;
   menu.classList.add('show');

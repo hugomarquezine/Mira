@@ -1,3 +1,7 @@
+## Novidades da 1.0.16
+
+- Fixar e remover apps direto pelo dock: botão direito no ícone → "Fixar no dock" ou "Remover do dock". Funciona com apps normais, apps da Microsoft Store e perfis do Chrome. A barra do Windows não muda: a lista do dock fica separada.
+
 ## Novidades da 1.0.15
 
 - A bandeja do dock agora mostra um ícone de rede com fio quando o PC está no cabo, em vez do Wi-Fi.
