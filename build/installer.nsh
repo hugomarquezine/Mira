@@ -3,5 +3,6 @@
   ${ifNot} ${isUpdated}
     ExecWait '"$INSTDIR\WinIsland.exe" --cleanup'
     Delete "$APPDATA\Microsoft\Windows\Start Menu\Programs\Startup\WinIsland.lnk"
+    nsExec::Exec 'schtasks.exe /Delete /TN WinIsland /F'
   ${endIf}
 !macroend

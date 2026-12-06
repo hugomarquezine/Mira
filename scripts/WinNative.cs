@@ -422,6 +422,7 @@ public static class WinNative
         SHAppBarMessage(10, ref d); // ABM_SETSTATE
     }
 
+    public static bool TaskbarExists() { return Tray() != IntPtr.Zero; }
     public static bool TaskbarVisible() { IntPtr t = Tray(); return t != IntPtr.Zero && IsWindowVisible(t); }
 
     public static void ShowTaskbar(bool show)

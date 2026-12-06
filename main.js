@@ -34,6 +34,7 @@ if (process.env.WINISLAND_SOFTWARE === '1') app.disableHardwareAcceleration();
 if (process.argv.includes('--cleanup')) {
   try { const h = require('./scripts/claude-hooks-install.js'); if (h.status()) h.remove(); } catch {}
   try { fs.unlinkSync(path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup', 'WinIsland.lnk')); } catch {}
+  try { require('child_process').spawnSync('schtasks.exe', ['/Delete', '/TN', 'WinIsland', '/F'], { windowsHide: true, timeout: 15000 }); } catch {}
   if (fs.existsSync(path.join(DATA_DIR, 'taskbar-state.json'))) {
     try {
       require('child_process').spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
@@ -60,9 +61,10 @@ let fullscreen = false;
 const send = (w, ch, payload) => { if (w && !w.isDestroyed()) w.webContents.send(ch, payload); };
 const LOG_FILE = path.join(app.getPath('appData'), 'WinIsland', 'app.log');
 const log = (...a) => {
-  console.log('[winisland]', ...a);
   try { fs.appendFileSync(LOG_FILE, `${new Date().toISOString()}  ${a.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))).join(' ')}
 `); } catch {}
+  // aberto pelo Agendador de Tarefas não há console: escrever nele pode falhar
+  try { console.log('[winisland]', ...a); } catch {}
 };
 
 // ================================================================== auxiliar nativo (PowerShell + C#)
@@ -860,8 +862,8 @@ async function runSelfTest() {
     const before = startupOn();
     try {
       setStartup(true);
-      const l = shell.readShortcutLink(STARTUP_LNK);
-      log('[test] atalho iniciar com Windows:', JSON.stringify({ existe: startupOn(), target: path.basename(l.target), args: l.args }));
+      const q = schtasks(['/Query', '/TN', STARTUP_TASK, '/XML']);
+      log('[test] tarefa iniciar com Windows:', JSON.stringify({ existe: startupOn(), aponta: q.stdout.includes(process.execPath), autostart: q.stdout.includes('--autostart'), prioridade4: q.stdout.includes('<Priority>4</Priority>') }));
     } catch (e) { log('[test] atalho falhou:', e.message); }
     if (!before) setStartup(false);
     log('[test] atalho restaurado:', startupOn() === before, '| hooks do Claude instalados:', hooks.status());
@@ -966,21 +968,49 @@ async function runSelfTest() {
 }
 
 // ================================================================== ajustes (aba PC → engrenagem)
-// Iniciar com o Windows = atalho na pasta Inicializar do usuário (aparece em Gerenciador de Tarefas → Aplicativos de inicialização,
-// dá pra desligar por lá também). Aponta direto para o electron.exe, sem janela de console.
+// Iniciar com o Windows = tarefa agendada "ao fazer logon" do próprio usuário (não precisa de admin).
+// A pasta Inicializar é a última coisa que o Windows abre (às vezes mais de 1 min depois do login);
+// a tarefa roda logo no login, com prioridade normal. Aponta direto para o electron.exe, sem console.
 const STARTUP_LNK = path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup', 'WinIsland.lnk');
+const STARTUP_TASK = 'WinIsland';
 const hooks = require('./scripts/claude-hooks-install.js');
+const { spawnSync } = require('child_process');
 
-function startupOn() { return fs.existsSync(STARTUP_LNK); }
+const schtasks = (args) => spawnSync('schtasks.exe', args, { windowsHide: true, timeout: 15000, encoding: 'utf8' });
+let startupCache = null;
+function startupOn() {
+  if (startupCache === null) startupCache = schtasks(['/Query', '/TN', STARTUP_TASK]).status === 0;
+  return startupCache || fs.existsSync(STARTUP_LNK); // atalho antigo ainda conta como ligado
+}
+function startupXml() {
+  const x = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const user = `${process.env.USERDOMAIN || ''}\\${process.env.USERNAME || ''}`;
+  const args = app.isPackaged ? '--autostart' : `"${ROOT}" --autostart`;
+  const cwd = app.isPackaged ? path.dirname(process.execPath) : ROOT;
+  return `<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo><Description>WinIsland — Dynamic Island + Dock para Windows</Description></RegistrationInfo>
+  <Triggers><LogonTrigger><Enabled>true</Enabled><UserId>${x(user)}</UserId></LogonTrigger></Triggers>
+  <Principals><Principal id="Author"><UserId>${x(user)}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
+    <Priority>4</Priority>
+  </Settings>
+  <Actions Context="Author"><Exec><Command>${x(process.execPath)}</Command><Arguments>${x(args)}</Arguments><WorkingDirectory>${x(cwd)}</WorkingDirectory></Exec></Actions>
+</Task>`;
+}
 function setStartup(on) {
-  if (!on) { try { fs.unlinkSync(STARTUP_LNK); } catch {} return startupOn(); }
-  fs.mkdirSync(path.dirname(STARTUP_LNK), { recursive: true });
-  const ok = shell.writeShortcutLink(STARTUP_LNK, 'create', {
-    target: process.execPath, args: app.isPackaged ? '--autostart' : `"${ROOT}" --autostart`,
-    cwd: app.isPackaged ? path.dirname(process.execPath) : ROOT,
-    description: 'WinIsland — Dynamic Island + Dock para Windows', icon: process.execPath, iconIndex: 0,
-  });
-  if (!ok) throw new Error('não consegui criar o atalho de inicialização');
+  startupCache = null;
+  try { fs.unlinkSync(STARTUP_LNK); } catch {} // jeito antigo (pasta Inicializar)
+  if (!on) { schtasks(['/Delete', '/TN', STARTUP_TASK, '/F']); return startupOn(); }
+  const f = path.join(app.getPath('temp'), 'winisland-task.xml');
+  fs.writeFileSync(f, '﻿' + startupXml(), 'utf16le');
+  const r = schtasks(['/Create', '/TN', STARTUP_TASK, '/XML', f, '/F']);
+  try { fs.unlinkSync(f); } catch {}
+  if (r.status !== 0) throw new Error('não consegui criar a tarefa de inicialização: ' + (r.stderr || r.stdout || '').trim());
   return startupOn();
 }
 const settingsNow = () => ({ startup: startupOn(), claudeHooks: hooks.status(), autoHide: TEST ? false : CONFIG.autoHide !== false });
@@ -1007,13 +1037,14 @@ ipcMain.handle('settings-set', (_e, { key, value }) => {
     return { ok: false, error: e.message, ...settingsNow() };
   }
 });
-// se a pasta do projeto mudou de lugar, o atalho antigo apontaria pro nada: regrava com o caminho atual
+// quem usava o atalho antigo passa pra tarefa; e se a pasta do projeto mudou, regrava com o caminho atual
 function refreshStartupLink() {
-  if (!startupOn()) return;
   try {
-    const cur = shell.readShortcutLink(STARTUP_LNK);
-    if (cur.target !== process.execPath || (!app.isPackaged && !String(cur.args || '').includes(ROOT))) setStartup(true);
-  } catch {}
+    if (fs.existsSync(STARTUP_LNK)) { setStartup(true); log('início com o Windows: trocado o atalho pela tarefa de logon'); return; }
+    if (!startupOn()) return;
+    const q = schtasks(['/Query', '/TN', STARTUP_TASK, '/XML']);
+    if (q.status === 0 && (!q.stdout.includes(process.execPath) || (!app.isPackaged && !q.stdout.includes(ROOT)))) setStartup(true);
+  } catch (e) { log('início com o Windows:', e.message); }
 }
 
 // ================================================================== ciclo de vida
@@ -1024,9 +1055,7 @@ app.on('second-instance', () => {
 });
 
 app.whenReady().then(async () => {
-  // aberto pelo Windows ao ligar: dá um respiro para o Explorer e a barra subirem antes de mexer neles
-  if (process.argv.includes('--autostart')) await new Promise((r) => setTimeout(r, 4000));
-  if (!TEST) refreshStartupLink();
+  const t0 = Date.now();
   helper = new Helper();
   if (CONFIG.island) { createIsland(); startMediaWatcher(); setInterval(sampleSystem, 1500); }
   if (CONFIG.island && CONFIG.claudeMonitor) startClaudeServer();
@@ -1052,7 +1081,17 @@ app.whenReady().then(async () => {
   screen.on('display-removed', placeWindows);
 
   if (CONFIG.dock && CONFIG.hideTaskbar) {
-    dock.webContents.once('did-finish-load', () => takeTaskbar().catch((e) => console.error('barra:', e.message)));
+    dock.webContents.once('did-finish-load', async () => {
+      log(`dock pronto em ${Date.now() - t0} ms`);
+      // aberto pelo Windows logo no login: espera a barra do Windows existir antes de mexer nela
+      if (process.argv.includes('--autostart')) {
+        for (let i = 0; i < 40; i++) {
+          try { if (await helper.call('taskbarexists')) break; } catch {}
+          await new Promise((r) => setTimeout(r, 500));
+        }
+      }
+      takeTaskbar().catch((e) => console.error('barra:', e.message));
+    });
     setInterval(keepTaskbarHidden, 3000);
   }
 
@@ -1064,6 +1103,7 @@ app.whenReady().then(async () => {
   if (CONFIG.claudeMonitor) globalShortcut.register('CommandOrControl+Shift+C', claudeDemo);
 
   if (TEST) (island || dock).webContents.once('did-finish-load', runSelfTest);
+  else setTimeout(refreshStartupLink, 8000); // fora do caminho de abertura
 });
 
 let cleaned = false;

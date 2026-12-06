@@ -7,7 +7,22 @@ $ErrorActionPreference = 'Stop'
 [Console]::InputEncoding = New-Object System.Text.UTF8Encoding $false
 
 $src = Get-Content -Raw -Encoding UTF8 (Join-Path $PSScriptRoot 'WinNative.cs')
-Add-Type -TypeDefinition $src -ReferencedAssemblies System.Drawing -Language CSharp
+# compila uma vez e guarda a DLL (por versão do código): abrir com o Windows fica mais rápido
+$loaded = $false
+try {
+    $sha = [Security.Cryptography.SHA1]::Create()
+    $hash = -join ($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($src))[0..7] | ForEach-Object { $_.ToString('x2') })
+    $cacheDir = Join-Path $env:LOCALAPPDATA 'WinIsland\native'
+    $dll = Join-Path $cacheDir "WinNative-$hash.dll"
+    if (-not (Test-Path $dll)) {
+        New-Item -ItemType Directory -Force $cacheDir | Out-Null
+        Get-ChildItem $cacheDir -Filter 'WinNative-*.dll' -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
+        Add-Type -TypeDefinition $src -ReferencedAssemblies System.Drawing -Language CSharp -OutputAssembly $dll -OutputType Library
+    }
+    Add-Type -Path $dll
+    $loaded = $true
+} catch {}
+if (-not $loaded -and -not ('WinNative' -as [type])) { Add-Type -TypeDefinition $src -ReferencedAssemblies System.Drawing -Language CSharp }
 [WinNative]::Init()
 
 function Reply($id, $json) {
@@ -73,6 +88,7 @@ while ($true) {
             'setautohide'{ [WinNative]::SetAutoHide($p[2] -eq '1'); Reply $id 'true' }
             'taskbar'    { [WinNative]::ShowTaskbar($p[2] -eq 'show'); Reply $id 'true' }
             'taskbarvis' { Reply $id (Bool ([WinNative]::TaskbarVisible())) }
+            'taskbarexists' { Reply $id (Bool ([WinNative]::TaskbarExists())) }
             'appbar'     { Reply $id ([WinNative]::AppBar([long]$p[2], [int]$p[3])) }
             'appbarrm'   { [WinNative]::AppBarRemove([long]$p[2]); Reply $id 'true' }
             'uwpicon'    { Reply $id (Str (Get-UwpIcon $p[2])) }

@@ -39,7 +39,7 @@ Depois é só abrir o **`INICIAR_ILHA.bat`** (ou `npm start`). Sem git: baixe o 
 | **`RESTAURAR_BARRA.bat`** | emergência: fecha tudo e devolve a barra do Windows |
 
 ## Ajustes (aba PC → engrenagem)
-- **Iniciar com o Windows:** cria um atalho na pasta Inicializar do seu usuário. Dá pra desligar ali mesmo ou em Gerenciador de Tarefas → Aplicativos de inicialização. Se você mudar a pasta do projeto de lugar, a ilha atualiza o atalho na próxima vez que abrir.
+- **Iniciar com o Windows:** cria uma tarefa "ao fazer logon" no Agendador de Tarefas, só para o seu usuário e sem precisar de administrador. Assim a ilha abre logo depois do login, em vez de esperar a pasta Inicializar, que o Windows abre por último. Dá pra desligar no mesmo ajuste ou no Agendador de Tarefas (tarefa "WinIsland"). Se você mudar a pasta do projeto de lugar, a ilha atualiza a tarefa na próxima vez que abrir.
 - **Avisos do Claude Code:** liga/desliga o monitor do Claude (ver abaixo).
 
 <p align="center"><img src="docs/pc-settings.png" width="420" alt="Ajustes" /></p>

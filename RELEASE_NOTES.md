@@ -1,3 +1,9 @@
+## Novidades da 1.0.14
+
+- Abre bem mais rápido com o Windows. Antes a ilha ficava num atalho da pasta Inicializar, que o Windows abre por último (às vezes mais de 1 minuto depois do login). Agora ela vira uma tarefa "ao fazer logon", que roda logo no login. Quem já tinha o início com o Windows ligado é trocado automaticamente.
+- Tirada a espera fixa de 4 segundos ao abrir com o Windows: a ilha e o dock aparecem na hora, e só a parte de esconder a barra do Windows espera ela estar pronta.
+- O ajudante do Windows fica guardado já compilado, então não precisa compilar de novo a cada início.
+
 ## Novidades da 1.0.13
 
 - O botão de pesquisa (lupa) saiu do dock. Ficou só o botão Iniciar antes dos apps.
