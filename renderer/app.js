@@ -58,10 +58,22 @@ let enterT = 0, leaveT = 0;
 // só avisa o main quando muda (true = cliques atravessam a ilha)
 let ignoring = true;
 function setIgnore(v) { if (v === ignoring) return; ignoring = v; api.setIgnore(v); }
+function inRect(el, e) { const r = el.getBoundingClientRect(); return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; }
+// a bolinha do Claude conta como parte da ilha enquanto aparece
+function bubbleLive() { return $('bubble').classList.contains('show') && pill.classList.contains('compact'); }
+// com a bolinha, a área viva vai da bolinha até a ponta da ilha (sem vão morto no meio)
+function liveRect() {
+  const p = pill.getBoundingClientRect();
+  if (!bubbleLive()) return p;
+  const b = $('bubble').getBoundingClientRect();
+  return { left: Math.min(b.left, p.left), top: p.top, right: Math.max(b.right, p.right), bottom: p.bottom };
+}
 function overPill(e) {
   if (pill.classList.contains('tucked')) return false;
-  const r = pill.getBoundingClientRect();
-  return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+  const r = liveRect();
+  const over = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+  S.bubbleHover = over && bubbleLive() && e.clientX < pill.getBoundingClientRect().left;
+  return over;
 }
 // a posição real do mouse manda: um "saiu" falso (a janela foi reposta por cima de tudo, por exemplo)
 // não pode deixar a ilha aberta com os cliques atravessando pra janela de trás
@@ -70,6 +82,7 @@ document.addEventListener('mousemove', (e) => {
   const over = overPill(e);
   setIgnore(!over);
   if (over && !S.hovering) pill.dispatchEvent(new MouseEvent('mouseenter'));
+  else if (!over && S.hovering && bubbleLive()) pill.dispatchEvent(new MouseEvent('mouseleave')); // saiu pelo vão entre bolinha e ilha
 });
 // faixa fininha no topo: quando a ilha está escondida, encostar o mouse ali traz ela de volta
 $('hot').addEventListener('mouseenter', () => {
@@ -84,10 +97,25 @@ pill.addEventListener('mouseenter', () => {
   clearTimeout(enterT);
   enterT = setTimeout(() => {
     if (!S.hovering || S.mode === 'notify') return;
-    if (claudeAlerts().length) setTab('claude');
+    if (claudeAlerts().length || S.bubbleHover) setTab('claude');
     setMode('expanded');
-  }, 220);
+  }, S.bubbleHover ? 400 : 220); // pela bolinha, espera mais: passar por ela não abre sem querer
 });
+const openFromBubble = () => { clearTimeout(enterT); setTab('claude'); setMode('expanded'); };
+$('bubble').addEventListener('mousedown', openFromBubble);
+$('bubble').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openFromBubble(); } });
+// atalho global (Ctrl+Alt+Shift+C): abre e fecha o painel do Claude sem mouse.
+// só é anunciado na bolinha se o Windows deixou registrar
+api.onClaudeKey && api.onClaudeKey((ok) => {
+  if (!ok) return;
+  $('bubble').title = 'Claude Code trabalhando · Ctrl+Alt+Shift+C';
+  $('bubble').setAttribute('aria-label', 'Claude Code trabalhando: abrir (Ctrl+Alt+Shift+C)');
+});
+api.onOpenClaude && api.onOpenClaude(() => {
+  if (S.mode === 'expanded' && S.tab === 'claude') { setMode('compact'); return; }
+  openFromBubble();
+});
+$('bubble').addEventListener('mouseleave', (e) => { if (!overPill(e)) pill.dispatchEvent(new MouseEvent('mouseleave')); });
 pill.addEventListener('mousedown', () => {
   if (S.mode === 'notify' && S.notifClaude) { api.claudeFocus && api.claudeFocus(S.notifClaude); return; }
   if (S.mode === 'compact') { clearTimeout(enterT); if (claudeAlerts().length) setTab('claude'); setMode('expanded'); }
@@ -106,8 +134,7 @@ pill.addEventListener('mouseleave', (e) => {
 let lastHit = '';
 setInterval(() => {
   if (!api.hitRects) return;
-  const el = pill.classList.contains('tucked') ? $('hot') : pill;
-  const r = el.getBoundingClientRect();
+  const r = pill.classList.contains('tucked') ? $('hot').getBoundingClientRect() : liveRect();
   const hit = JSON.stringify([[Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom)]]);
   if (hit !== lastHit) { lastHit = hit; api.hitRects(JSON.parse(hit)); }
 }, 100);
@@ -434,11 +461,20 @@ function renderCompact() {
   show('xEq', playing);
   // esquerda: bonequinho (pedido / trabalhando) > foco > capa > nota > bolinha
   // o bonequinho fica sempre no mesmo lugar (canto esquerdo); com música, a capa abre espaço ao lado dele
-  const buddyState = cl ? alerts[0].state : (working && !pomo ? 'working' : '');
+  // com música, o Claude trabalhando ganha uma bolinha própria ao lado da ilha (duas atividades, como no iPhone)
+  const bubbleOn = working && !cl && (pomo || S.media.active); // qualquer outra atividade na ilha (música ou foco)
+  const buddyState = cl ? alerts[0].state : (working && !pomo && !bubbleOn ? 'working' : '');
   show('cBuddy', !!buddyState);
   if (buddyState && buddyState !== cBuddyState) $('cBuddy').innerHTML = buddySVG(buddyState);
   cBuddyState = buddyState;
-  pill.classList.toggle('buddy-art', !!buddyState && !cl && !pomo && hasArt);
+  if (bubbleOn && !$('bBuddy').firstChild) $('bBuddy').innerHTML = buddySVG('working');
+  $('bubble').classList.toggle('show', bubbleOn);
+  if (bubbleOn) { clearTimeout(S.unsplitT); pill.classList.remove('unsplit'); } // voltou logo: entra sem atraso
+  if (pill.classList.contains('split') && !bubbleOn) {
+    pill.classList.add('unsplit'); clearTimeout(S.unsplitT);
+    S.unsplitT = setTimeout(() => pill.classList.remove('unsplit'), 450);
+  }
+  pill.classList.toggle('split', bubbleOn);
   pill.classList.toggle('art-compact', !cl && !pomo && hasArt);
   pill.classList.toggle('art-paused', !playing);
   show('cFocus', !cl && pomo);

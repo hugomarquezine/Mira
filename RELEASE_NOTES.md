@@ -1,3 +1,11 @@
+## Novidades da 1.0.21
+
+- Com música tocando e o Claude Code trabalhando, o bonequinho agora fica numa bolinha redonda colada à esquerda da ilha. Ela entra deslizando de trás da ilha e volta para ela ao sumir.
+- A ilha encolhe um pouco para abrir espaço e continua simétrica, com as duas orelhas.
+- Passar o mouse pela bolinha espera um pouco mais antes de abrir, para não abrir sem querer. Clicar nela abre direto a aba Claude.
+- Novo atalho `Ctrl+Alt+Shift+C`: abre e fecha o painel do Claude.
+- Os atalhos de demonstração saíram de `Ctrl+Shift+I` e `Ctrl+Shift+C` (que são do DevTools e do terminal) e foram para `Ctrl+Alt+Shift+I` e `Ctrl+Alt+Shift+D`.
+- Com "reduzir movimento" ligado no Windows, o brilho de alerta fica parado em vez de pulsar.
 ## Novidades da 1.0.20
 
 - Com música e o Claude trabalhando, o bonequinho fica no canto esquerdo (o mesmo lugar de sempre) e a capa vem logo depois; o equalizador fica sozinho à direita.

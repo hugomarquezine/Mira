@@ -64,17 +64,18 @@ O estado original (se você já usava auto-ocultar ou não) é guardado em `%APP
 - Abre depois de ~0,2s com o mouse parado em cima, para não abrir quando você só passa pelo topo da tela (abas do Chrome, barra de título). Clicar abre na hora.
 - A capa do álbum "viaja" do canto da pílula compacta até o painel de mídia.
 - Some sozinha (junto com o dock) quando algum app entra em **tela cheia**: vídeo, jogo, apresentação.
-- `Ctrl+Shift+I` dispara uma notificação de demonstração.
+- `Ctrl+Alt+Shift+I` dispara uma notificação de demonstração.
 
 ## Monitor do Claude
 Um bonequinho laranja aparece na ilha quando algum agente do **Claude Code** (terminal, VS Code ou o app Claude) precisa de você:
 - **Pedindo permissão** (`!`): a ilha avisa com um som suave, mostra a ferramenta e o comando ("Bash: npm run build") e o projeto. A pílula fica com um brilho laranja até você responder.
 - **Fazendo uma pergunta** (`?`): mostra a pergunta.
 - **Terminou** uma tarefa longa (mais de 20s): avisa em verde. **Erro**: avisa também.
-- **Trabalhando:** com a ilha parada, o bonequinho anda no canto esquerdo.
+- **Trabalhando:** com a ilha parada, o bonequinho anda no canto esquerdo. Com música tocando, ele vira uma bolinha redonda colada à esquerda da ilha.
 - Aba **Claude**: todos os agentes abertos, o que cada um está fazendo e há quanto tempo. **Clicar num agente (ou no aviso) leva até a janela dele.**
 - Passar o mouse com um pedido pendente já abre direto na aba Claude.
-- `Ctrl+Shift+C`: demonstração (um agente falso pede permissão, pergunta e termina).
+- `Ctrl+Alt+Shift+C`: abre e fecha o painel do Claude.
+- `Ctrl+Alt+Shift+D`: demonstração (um agente falso pede permissão, pergunta e termina).
 
 Como funciona: hooks do Claude Code em `~/.claude/settings.json` chamam `scripts/claude-hook.mjs`, que só manda um resumo para a ilha em `127.0.0.1:47823` (nada sai do PC, nunca bloqueia o Claude e não faz nada com a ilha fechada).
 - Ligar/desligar: **aba PC → engrenagem → Avisos do Claude Code**, ou pelo terminal `node scripts/claude-hooks-install.js` (`--remove` para tirar). Sempre faz backup do `settings.json` ao lado dele e não mexe em outros hooks que você já tenha.

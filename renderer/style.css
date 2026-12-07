@@ -49,6 +49,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: def
   overflow: hidden;
   transition:
     width var(--dur) var(--spring),
+    left var(--dur) cubic-bezier(0.32, 0.72, 0, 1),
     height var(--dur) var(--spring),
     border-radius var(--dur) var(--spring),
     translate 420ms cubic-bezier(0.32, 0.72, 0, 1);
@@ -416,10 +417,47 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: def
 /* ---------- na pílula compacta ---------- */
 .c-buddy .buddy { width: 20px; height: 20px; margin-left: 1px; }
 .c-buddy .buddy .bub { transform: scale(.85); top: -5px; right: -6px; }
-/* Claude trabalhando + música: bonequinho fixo no canto, capa logo depois (só transform, sem mexer no left do morph) */
-.pill.compact.art-compact .c-left > .c-buddy { visibility: visible; }
-.pill.compact.art-compact.buddy-art .morph { transform: translateX(33px) scale(1); }
 .c-buddy .buddy { translate: 0 1px; }
+
+/* duas atividades: bolinha (26) + 8px + ilha menor (160) = 194px, o conjunto continua centralizado.
+   Ilha, orelhas e bolinha andam na mesma curva, sem quique. */
+.pill.compact {
+  transition: width 320ms cubic-bezier(0.32, 0.72, 0, 1), left 320ms cubic-bezier(0.32, 0.72, 0, 1),
+    height var(--dur) var(--spring), border-radius var(--dur) var(--spring), translate 420ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+.pill.compact.split { width: 160px; left: calc(50% + 17px); }
+.pill.compact ~ .ear { transition: left 320ms cubic-bezier(0.32, 0.72, 0, 1), translate 420ms cubic-bezier(0.32, 0.72, 0, 1), opacity 160ms ease; }
+.pill.compact.split ~ .ear.l { left: calc(50% - 74px); } /* orelha acompanha a borda: ilha simétrica */
+.pill.compact.split ~ .ear.r { left: calc(50% + 96px); }
+.pill { z-index: 2; }
+
+/* bolinha da segunda atividade (Claude, ou outra que vier): satélite redondo, claramente menor que a ilha.
+   Nasce de trás da ilha (desliza + cresce) e volta pra ela ao sumir, mais rápido na saída. */
+.bubble {
+  position: absolute; z-index: 1; top: 4px; left: calc(50% - 97px);
+  width: 26px; height: 26px; padding: 0; border-radius: 50%;
+  background: var(--bg); border: 1px solid var(--edge);
+  display: grid; place-items: center;
+  opacity: 0; transform: translateX(22px) scale(.5); transform-origin: 100% 50%;
+  transition: opacity 140ms ease 40ms, transform 180ms cubic-bezier(0.4, 0, 1, 1);
+  box-shadow: 0 6px 16px -4px rgba(0,0,0,.45), 0 1px 4px rgba(0,0,0,.25);
+  pointer-events: none; cursor: pointer;
+}
+.bubble .buddy { width: 16px; height: 16px; translate: 0 1px; }
+.bubble.show { opacity: 1; transform: none; pointer-events: auto;
+  transition: opacity 200ms ease 60ms, transform 340ms cubic-bezier(0.32, 0.72, 0, 1) 60ms; }
+.bubble.show:hover { border-color: rgba(255,255,255,.2); transform: scale(1.06); transition: transform 160ms cubic-bezier(0.32, 0.72, 0, 1), border-color 160ms ease; }
+.bubble.show:active { transform: scale(.94); transition-duration: 80ms; }
+.bubble:focus-visible { outline: none; box-shadow: 0 0 0 2px #0A0A0C, 0 0 0 4px #D97757; }
+/* saída espelha a entrada: a bolinha recolhe primeiro, a ilha cresce logo depois */
+.pill.compact.unsplit, .pill.compact.unsplit ~ .ear { transition-delay: 60ms; }
+.pill:not(.compact) ~ .bubble, .pill.tucked ~ .bubble { opacity: 0; transform: translateX(22px) scale(.5); }
+@media (prefers-reduced-motion: reduce) {
+  .bubble, .bubble.show, .pill:not(.compact) ~ .bubble { transform: none !important; transition: opacity 150ms ease !important; }
+  .pill.compact, .pill.compact ~ .ear { transition-duration: 0ms !important; }
+  .bubble.show:hover, .bubble.show:active { transform: none; }
+  .pill.compact.claude-alert { animation: none; box-shadow: 0 10px 30px -6px rgba(0,0,0,.45), 0 2px 8px rgba(0,0,0,.25), 0 0 0 2px rgba(217,119,87,.45); }
+}
 .v-compact .eq { height: 16px; }
 .v-compact .eq i { width: 3px; }
 @media (prefers-reduced-motion: reduce) {

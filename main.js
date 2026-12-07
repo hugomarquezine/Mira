@@ -1179,12 +1179,16 @@ app.whenReady().then(async () => {
     setInterval(keepTaskbarHidden, 3000);
   }
 
-  if (!globalShortcut.register('CommandOrControl+Shift+I', () => send(island, 'demo-notify'))) {
-    console.warn('Atalho Ctrl+Shift+I indisponível (outro app está usando).');
-  }
+  // demos só em Ctrl+Alt+Shift: Ctrl+Shift+I/C são do DevTools e do terminal, não dá pra roubar
+  globalShortcut.register('CommandOrControl+Alt+Shift+I', () => send(island, 'demo-notify'));
   globalShortcut.register('CommandOrControl+Shift+Q', () => app.quit());
   globalShortcut.register('CommandOrControl+Shift+R', hardRecover);
-  if (CONFIG.claudeMonitor) globalShortcut.register('CommandOrControl+Shift+C', claudeDemo);
+  if (CONFIG.claudeMonitor) {
+    globalShortcut.register('CommandOrControl+Alt+Shift+D', claudeDemo);
+    // abre/fecha o painel do Claude. Ctrl+Alt+Shift (Ctrl+Alt sozinho é AltGr no ABNT2)
+    const ok = globalShortcut.register('CommandOrControl+Alt+Shift+C', () => send(island, 'open-claude'));
+    island && island.webContents.once('did-finish-load', () => send(island, 'claude-key', ok));
+  }
 
   if (TEST) (island || dock).webContents.once('did-finish-load', runSelfTest);
   else setTimeout(refreshStartupLink, 8000); // fora do caminho de abertura

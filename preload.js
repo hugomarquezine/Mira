@@ -8,6 +8,8 @@ contextBridge.exposeInMainWorld('island', {
   onMedia: (fn) => ipcRenderer.on('media', (_e, d) => fn(d)),
   onSys: (fn) => ipcRenderer.on('sys', (_e, d) => fn(d)),
   onDemo: (fn) => ipcRenderer.on('demo-notify', () => fn()),
+  onOpenClaude: (fn) => ipcRenderer.on('open-claude', () => fn()),
+  onClaudeKey: (fn) => ipcRenderer.on('claude-key', (_e, ok) => fn(ok)),
   onNotify: (fn) => ipcRenderer.on('notify', (_e, d) => fn(d)),
   onClaude: (fn) => ipcRenderer.on('claude', (_e, d) => fn(d)),
   claudeFocus: (id) => ipcRenderer.send('claude-focus', id),
