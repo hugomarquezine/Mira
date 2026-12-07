@@ -433,16 +433,12 @@ function renderCompact() {
   show('cClock', false); // a hora já fica no canto do dock
   show('xEq', playing);
   // esquerda: bonequinho (pedido / trabalhando) > foco > capa > nota > bolinha
-  const buddyState = cl ? alerts[0].state : (working && !pomo && !hasArt ? 'working' : '');
+  // o bonequinho fica sempre no mesmo lugar (canto esquerdo); com música, a capa abre espaço ao lado dele
+  const buddyState = cl ? alerts[0].state : (working && !pomo ? 'working' : '');
   show('cBuddy', !!buddyState);
   if (buddyState && buddyState !== cBuddyState) $('cBuddy').innerHTML = buddySVG(buddyState);
   cBuddyState = buddyState;
-  // com capa de música à esquerda, o Claude trabalhando ganha um lugar à direita, ao lado do equalizador
-  const buddyR = !cl && !pomo && hasArt && working;
-  show('cBuddyR', buddyR);
-  if (buddyR && !$('cBuddyR').firstChild) $('cBuddyR').innerHTML = buddySVG('working');
-  if (!buddyR) $('cBuddyR').innerHTML = '';
-  pill.classList.toggle('two-right', buddyR);
+  pill.classList.toggle('buddy-art', !!buddyState && !cl && !pomo && hasArt);
   pill.classList.toggle('art-compact', !cl && !pomo && hasArt);
   pill.classList.toggle('art-paused', !playing);
   show('cFocus', !cl && pomo);

@@ -1,3 +1,8 @@
+## Novidades da 1.0.20
+
+- Com música e o Claude trabalhando, o bonequinho fica no canto esquerdo (o mesmo lugar de sempre) e a capa vem logo depois; o equalizador fica sozinho à direita.
+- Equalizador um pouco maior e, com "reduzir movimento" ligado no Windows, a ilha não anima.
+
 ## Novidades da 1.0.19
 
 - A ilha reduzida não mostra mais a hora (ela já fica no canto do dock).

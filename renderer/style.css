@@ -416,8 +416,17 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: def
 /* ---------- na pílula compacta ---------- */
 .c-buddy .buddy { width: 20px; height: 20px; margin-left: 1px; }
 .c-buddy .buddy .bub { transform: scale(.85); top: -5px; right: -6px; }
-.c-right { gap: 9px; }
-.c-buddy.r .buddy { margin-left: 0; }
+/* Claude trabalhando + música: bonequinho fixo no canto, capa logo depois (só transform, sem mexer no left do morph) */
+.pill.compact.art-compact .c-left > .c-buddy { visibility: visible; }
+.pill.compact.art-compact.buddy-art .morph { transform: translateX(33px) scale(1); }
+.c-buddy .buddy { translate: 0 1px; }
+.v-compact .eq { height: 16px; }
+.v-compact .eq i { width: 3px; }
+@media (prefers-reduced-motion: reduce) {
+  .buddy *, .eq i { animation: none !important; }
+  .eq i:nth-child(1) { transform: scaleY(.45); } .eq i:nth-child(2) { transform: scaleY(.9); }
+  .eq i:nth-child(3) { transform: scaleY(.6); }  .eq i:nth-child(4) { transform: scaleY(.75); }
+}
 .c-claude {
   font-size: 12px; font-weight: 600; color: var(--clay);
   white-space: nowrap; font-variant-numeric: tabular-nums;
