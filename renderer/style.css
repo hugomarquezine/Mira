@@ -416,6 +416,8 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: def
 /* ---------- na pílula compacta ---------- */
 .c-buddy .buddy { width: 20px; height: 20px; margin-left: 1px; }
 .c-buddy .buddy .bub { transform: scale(.85); top: -5px; right: -6px; }
+.c-right { gap: 9px; }
+.c-buddy.r .buddy { margin-left: 0; }
 .c-claude {
   font-size: 12px; font-weight: 600; color: var(--clay);
   white-space: nowrap; font-variant-numeric: tabular-nums;

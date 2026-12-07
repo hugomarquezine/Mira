@@ -430,13 +430,19 @@ function renderCompact() {
   if (cl) $('cClaude').textContent = alerts.length > 1 ? `${alerts.length} pedidos` : alerts[0].state === 'permission' ? 'Permissão' : 'Pergunta';
   show('cTimer', !cl && pomo);
   show('cEq', !cl && !pomo && playing);
-  show('cClock', !cl && !pomo && !playing);
+  show('cClock', false); // a hora já fica no canto do dock
   show('xEq', playing);
   // esquerda: bonequinho (pedido / trabalhando) > foco > capa > nota > bolinha
   const buddyState = cl ? alerts[0].state : (working && !pomo && !hasArt ? 'working' : '');
   show('cBuddy', !!buddyState);
   if (buddyState && buddyState !== cBuddyState) $('cBuddy').innerHTML = buddySVG(buddyState);
   cBuddyState = buddyState;
+  // com capa de música à esquerda, o Claude trabalhando ganha um lugar à direita, ao lado do equalizador
+  const buddyR = !cl && !pomo && hasArt && working;
+  show('cBuddyR', buddyR);
+  if (buddyR && !$('cBuddyR').firstChild) $('cBuddyR').innerHTML = buddySVG('working');
+  if (!buddyR) $('cBuddyR').innerHTML = '';
+  pill.classList.toggle('two-right', buddyR);
   pill.classList.toggle('art-compact', !cl && !pomo && hasArt);
   pill.classList.toggle('art-paused', !playing);
   show('cFocus', !cl && pomo);

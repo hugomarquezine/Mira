@@ -1,3 +1,8 @@
+## Novidades da 1.0.19
+
+- A ilha reduzida não mostra mais a hora (ela já fica no canto do dock).
+- Tocando música, o bonequinho do Claude trabalhando aparece à direita, ao lado do equalizador, em vez de sumir atrás da capa.
+
 ## Novidades da 1.0.18
 
 - Arrastar arquivos do Explorer pra lixeira do dock agora funciona (eles vão pra Lixeira do Windows e dá pra restaurar).
