@@ -67,6 +67,14 @@ const log = (...a) => {
   try { console.log('[winisland]', ...a); } catch {}
 };
 
+// toda saída fica no log com o motivo: se o app "sumir", dá pra saber o que foi
+let quitReason = '';
+function quitApp(why) { if (!quitReason) quitReason = why; app.quit(); }
+log('abriu', `v${app.getVersion()}`, process.argv.includes('--autostart') ? '(início do Windows)' : '');
+process.on('uncaughtException', (e) => log('erro no app:', (e && e.stack) || String(e)));
+process.on('unhandledRejection', (e) => log('promessa sem tratamento:', (e && e.stack) || String(e)));
+app.on('child-process-gone', (_e, d) => log('processo caiu:', d.type, d.reason, d.exitCode));
+
 // ================================================================== auxiliar nativo (PowerShell + C#)
 class Helper {
   constructor() { this.id = 0; this.timeouts = 0; this.pending = new Map(); this.ready = null; this.start(); }
@@ -301,7 +309,7 @@ ipcMain.on('set-ignore', (e, ignore) => {
   ignoreState.set(w, !!ignore);
   applyIgnore(w);
 });
-ipcMain.on('quit', () => app.quit());
+ipcMain.on('quit', () => quitApp('botão × na aba PC'));
 
 // tela cheia → some com tudo (vídeo, jogo, apresentação)
 function setFullscreen(on) {
@@ -372,8 +380,8 @@ function claudeSnapshot() {
   const rank = { permission: 0, question: 0, waiting: 1, error: 2, working: 3, done: 4, idle: 5 };
   return [...claude.values()]
     .sort((a, b) => (rank[a.state] - rank[b.state]) || (b.updated - a.updated))
-    .map(({ id, project, state, tool, detail, prompt, entry, since, updated, options, agent }) =>
-      ({ id, project, state, tool, detail, prompt, entry, since, updated, options, agent }));
+    .map(({ id, project, state, tool, detail, prompt, entry, since, updated, options, agent, workStart }) =>
+      ({ id, project, state, tool, detail, prompt, entry, since, updated, options, agent, workStart }));
 }
 function pushClaude(alert) { send(island, 'claude', { sessions: claudeSnapshot(), alert: alert || null, sound: CONFIG.claudeSound }); }
 
@@ -943,6 +951,9 @@ async function runSelfTest() {
     await wait(3600);
     await island.webContents.executeJavaScript(`__test.state('compact')`);
     await wait(700); await shoot(island, 'claude-compact-working');
+    await island.webContents.executeJavaScript(`S.media.status = 'Paused'; renderCompact(); true`);
+    await wait(400); await shoot(island, 'claude-split-paused');
+    await island.webContents.executeJavaScript(`S.media.status = 'Playing'; renderCompact(); true`);
     log('[test] claude:', JSON.stringify(claudeSnapshot().map((x) => [x.project, x.state])));
     for (const id of [sid, 'outro', 'velho']) onClaudeEvent({ event: 'SessionEnd', session_id: id });
     await wait(300); await island.webContents.executeJavaScript(`__test.state('expanded','claude')`);
@@ -1055,7 +1066,7 @@ async function runSelfTest() {
   } catch (e) { console.warn('desktop capture:', e.message); }
   log('[test] barra do Windows visível?', await helper.call('taskbarvis'));
   { const d = screen.getPrimaryDisplay(); log('[test] display', JSON.stringify({ b: d.bounds, wa: d.workArea, sf: d.scaleFactor }), 'dock', dock && JSON.stringify(dock.getBounds()), 'innerH', dock && await dock.webContents.executeJavaScript('innerHeight + "/" + document.getElementById("dock").getBoundingClientRect().bottom')); }
-  app.quit();
+  quitApp('fim do autoteste');
 }
 
 // ================================================================== ajustes (aba PC → engrenagem)
@@ -1142,7 +1153,7 @@ function refreshStartupLink() {
 // abriu de novo com a ilha já aberta: em vez de não fazer nada, avisa na própria ilha
 app.on('second-instance', () => {
   for (const w of [island, dock]) if (w && !w.isDestroyed()) { w.showInactive(); w.moveTop(); applyIgnore(w); }
-  send(island, 'notify', { icon: 'i-check', title: 'WinIsland já está aberta', sub: 'Ctrl+Shift+Q para fechar', color: 'green' });
+  send(island, 'notify', { icon: 'i-check', title: 'WinIsland já está aberta', sub: 'Ctrl+Alt+Shift+Q para fechar', color: 'green' });
 });
 
 app.whenReady().then(async () => {
@@ -1202,7 +1213,8 @@ app.whenReady().then(async () => {
 
   // demos só em Ctrl+Alt+Shift: Ctrl+Shift+I/C são do DevTools e do terminal, não dá pra roubar
   globalShortcut.register('CommandOrControl+Alt+Shift+I', () => send(island, 'demo-notify'));
-  globalShortcut.register('CommandOrControl+Shift+Q', () => app.quit());
+  // fechar: Ctrl+Alt+Shift+Q (Ctrl+Shift+Q fecha outros apps, como o Firefox, e fechava este junto sem querer)
+  globalShortcut.register('CommandOrControl+Alt+Shift+Q', () => quitApp('atalho Ctrl+Alt+Shift+Q'));
   globalShortcut.register('CommandOrControl+Shift+R', hardRecover);
   if (CONFIG.claudeMonitor) {
     globalShortcut.register('CommandOrControl+Alt+Shift+D', claudeDemo);
@@ -1220,6 +1232,7 @@ app.on('before-quit', (e) => {
   if (cleaned) return;
   e.preventDefault();
   quitting = true;
+  log('fechando:', quitReason || 'pedido do Windows (desligar, sair ou encerrar tarefa)');
   globalShortcut.unregisterAll();
   Promise.race([restoreTaskbar(), new Promise((r) => setTimeout(r, 4000))]).finally(() => {
     cleaned = true;
@@ -1229,4 +1242,4 @@ app.on('before-quit', (e) => {
   });
 });
 
-app.on('window-all-closed', () => app.quit());
+app.on('window-all-closed', () => quitApp('todas as janelas fecharam'));

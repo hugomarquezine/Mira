@@ -39,7 +39,7 @@
   <div class="view v-compact">
     <div class="c-left">
       <div id="cDot" class="dot"></div>
-      <div id="cBuddy" class="c-buddy hidden"></div>
+      <div id="cBuddy" class="c-buddy hidden" role="img" aria-label="Claude Code trabalhando"></div>
       <svg id="cNote" class="ico c-note hidden"><use href="#i-music"/></svg>
       <svg id="cFocus" class="ico c-focus hidden"><use href="#i-target"/></svg>
     </div>
@@ -48,6 +48,7 @@
       <div id="cEq" class="eq hidden"><i></i><i></i><i></i><i></i></div>
       <span id="cTimer" class="c-timer hidden">25:00</span>
       <span id="cClaude" class="c-claude hidden"></span>
+      <span id="cWork" class="c-work hidden" role="timer" aria-live="off"></span>
     </div>
   </div>
 
@@ -147,7 +148,7 @@
 </div>
 <i class="ear l"></i><i class="ear r"></i>
 <!-- segunda atividade (Claude trabalhando enquanto toca música): bolinha própria ao lado da ilha -->
-<button id="bubble" class="bubble" aria-label="Claude Code trabalhando: abrir" title="Claude Code trabalhando"><span id="bBuddy" class="b-slot"></span></button>
+<button id="bubble" class="bubble" aria-label="Mídia: abrir" title="Mídia"><span class="b-art"><img id="bImg" class="hidden" alt="" /><svg id="bNote" class="ico"><use href="#i-music"/></svg></span></button>
 <div id="hot" class="edge-zone"></div>
 
 <script src="app.js"></script>

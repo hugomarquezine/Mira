@@ -72,7 +72,7 @@ function overPill(e) {
   if (pill.classList.contains('tucked')) return false;
   const r = liveRect();
   const over = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
-  S.bubbleHover = over && bubbleLive() && e.clientX < pill.getBoundingClientRect().left;
+  S.bubbleHover = over && bubbleLive() && e.clientX > pill.getBoundingClientRect().right; // bolinha fica à direita, como no iPhone
   return over;
 }
 // a posição real do mouse manda: um "saiu" falso (a janela foi reposta por cima de tudo, por exemplo)
@@ -101,25 +101,26 @@ pill.addEventListener('mouseenter', () => {
     setMode('expanded');
   }, S.bubbleHover ? 400 : 220); // pela bolinha, espera mais: passar por ela não abre sem querer
 });
-// a bolinha abre o Claude só daquela vez: entrar depois pela ilha volta pra aba de antes (música etc.)
+// com a ilha dividida, cada parte abre o que mostra: a ilha (Claude) abre o Claude, a bolinha (capa) abre a mídia.
+// o Claude abre só daquela vez: entrar depois pela ilha, já sem ele trabalhando, volta pra aba de antes
 function pickTab(fromBubble) {
-  if (fromBubble) { if (!S.viaBubble) S.tabBack = S.tab === 'claude' ? 'media' : S.tab; S.viaBubble = true; setTab('claude'); return; }
-  if (claudeAlerts().length) { S.viaBubble = false; setTab('claude'); return; }
-  if (S.viaBubble) { S.viaBubble = false; setTab(S.tabBack || 'media'); }
+  if (fromBubble) { S.viaClaude = false; setTab('media'); return; }
+  if (claudeAlerts().length || pill.classList.contains('split')) {
+    if (!S.viaClaude) S.tabBack = S.tab === 'claude' ? 'media' : S.tab;
+    S.viaClaude = true; setTab('claude'); return;
+  }
+  if (S.viaClaude) { S.viaClaude = false; setTab(S.tabBack || 'media'); }
 }
 const openFromBubble = () => { clearTimeout(enterT); pickTab(true); setMode('expanded'); };
-$('bubble').addEventListener('mousedown', openFromBubble);
+$('bubble').addEventListener('mousedown', (e) => e.preventDefault()); // não rouba foco; abre no clique (dá pra desistir arrastando)
+$('bubble').addEventListener('click', openFromBubble);
 $('bubble').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openFromBubble(); } });
-// atalho global (Ctrl+Alt+Shift+C): abre e fecha o painel do Claude sem mouse.
-// só é anunciado na bolinha se o Windows deixou registrar
-api.onClaudeKey && api.onClaudeKey((ok) => {
-  if (!ok) return;
-  $('bubble').title = 'Claude Code trabalhando · Ctrl+Alt+Shift+C';
-  $('bubble').setAttribute('aria-label', 'Claude Code trabalhando: abrir (Ctrl+Alt+Shift+C)');
-});
+// atalho global (Ctrl+Alt+Shift+C): abre e fecha o painel do Claude sem mouse
 api.onOpenClaude && api.onOpenClaude(() => {
   if (S.mode === 'expanded' && S.tab === 'claude') { setMode('compact'); return; }
-  openFromBubble();
+  clearTimeout(enterT);
+  if (!S.viaClaude) S.tabBack = S.tab === 'claude' ? 'media' : S.tab;
+  S.viaClaude = true; setTab('claude'); setMode('expanded');
 });
 $('bubble').addEventListener('mouseleave', (e) => { if (!overPill(e)) pill.dispatchEvent(new MouseEvent('mouseleave')); });
 pill.addEventListener('mousedown', () => {
@@ -170,7 +171,7 @@ function setTab(name) {
   pill.classList.toggle('tab-media', name === 'media');
   moveGlider();
 }
-tabs.forEach((t) => t.addEventListener('click', () => { S.viaBubble = false; setTab(t.dataset.tab); }));
+tabs.forEach((t) => t.addEventListener('click', () => { S.viaClaude = false; setTab(t.dataset.tab); }));
 
 /* ---------------------------------------------------------------- relógio */
 function fmtClock(d = new Date()) {
@@ -450,6 +451,17 @@ $('fReset').addEventListener('click', resetPomo);
 /* ------------------------------------------------------------ compacto */
 function show(id, on) { $(id).classList.toggle('hidden', !on); }
 let cBuddyState = '';
+// há quanto tempo o Claude está trabalhando (a sessão mais antiga trabalhando)
+function tickWork() {
+  const ws = S.claude.sessions.filter((x) => x.state === 'working').map((x) => x.workStart || x.since).filter(Boolean);
+  if (!ws.length) return;
+  const sec = Math.max(0, Math.floor((Date.now() - Math.min(...ws)) / 1000));
+  const t = sec >= 3600 ? `${Math.floor(sec / 3600)}h${String(Math.floor(sec / 60) % 60).padStart(2, '0')}` : `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+  $('cWork').textContent = t;
+  $('cWork').setAttribute('aria-label', `Claude trabalhando há ${t}`);
+  pill.title = `Claude trabalhando há ${t} · Ctrl+Alt+Shift+C`;
+}
+setInterval(() => { if (!$('cWork').classList.contains('hidden')) tickWork(); }, 1000);
 function renderCompact() {
   const alerts = claudeAlerts();
   const cl = alerts.length > 0;
@@ -461,29 +473,44 @@ function renderCompact() {
   // direita
   show('cClaude', cl);
   if (cl) $('cClaude').textContent = alerts.length > 1 ? `${alerts.length} pedidos` : alerts[0].state === 'permission' ? 'Permissão' : 'Pergunta';
+  // com o Claude trabalhando e música, a ilha divide: Claude na ilha, capa numa bolinha ao lado (como o GPS e a música no iPhone)
+  // pausada, a capa só apaga; depois de 5 s a bolinha volta pra dentro (como no iPhone): bolinha = música tocando
+  if (playing) S.pausedAt = 0; else if (!S.pausedAt) S.pausedAt = Date.now();
+  const pausedLong = !playing && Date.now() - S.pausedAt >= 5000;
+  if (!playing && !pausedLong) { clearTimeout(S.pauseT); S.pauseT = setTimeout(renderCompact, 5000 - (Date.now() - S.pausedAt) + 30); }
+  const bubbleOn = working && !cl && S.media.active && !pausedLong;
   show('cTimer', !cl && pomo);
-  show('cEq', !cl && !pomo && playing);
+  show('cEq', !cl && !pomo && playing && !bubbleOn);
   show('cClock', false); // a hora já fica no canto do dock
   show('xEq', playing);
   // esquerda: bonequinho (pedido / trabalhando) > foco > capa > nota > bolinha
-  // o bonequinho fica sempre no mesmo lugar (canto esquerdo); com música, a capa abre espaço ao lado dele
-  // com música, o Claude trabalhando ganha uma bolinha própria ao lado da ilha (duas atividades, como no iPhone)
-  const bubbleOn = working && !cl && (pomo || S.media.active); // qualquer outra atividade na ilha (música ou foco)
-  const buddyState = cl ? alerts[0].state : (working && !pomo && !bubbleOn ? 'working' : '');
+  const buddyState = cl ? alerts[0].state : (working ? 'working' : '');
   show('cBuddy', !!buddyState);
   if (buddyState && buddyState !== cBuddyState) $('cBuddy').innerHTML = buddySVG(buddyState);
   cBuddyState = buddyState;
-  if (bubbleOn && !$('bBuddy').firstChild) $('bBuddy').innerHTML = buddySVG('working');
+  if (bubbleOn) {
+    const img = $('bImg');
+    if (hasArt && img.src !== S.thumb) img.src = S.thumb;
+    show('bImg', hasArt); show('bNote', !hasArt);
+    const name = [S.media.title, S.media.artist].filter(Boolean).join(' · ') || 'Música tocando';
+    $('bubble').title = playing ? name : `${name} · pausada`;
+    $('bubble').setAttribute('aria-label', `${name}${playing ? '' : ', pausada'}: abrir mídia`);
+  }
+  show('cWork', bubbleOn && !pomo);
+  $('cBuddy').setAttribute('aria-hidden', String(bubbleOn && !pomo)); // o tempo já diz "Claude trabalhando há…"
+  if (bubbleOn) tickWork();
+  $('bubble').classList.toggle('paused', !playing);
   $('bubble').classList.toggle('show', bubbleOn);
+  $('bubble').inert = !bubbleOn;
   if (bubbleOn) { clearTimeout(S.unsplitT); pill.classList.remove('unsplit'); } // voltou logo: entra sem atraso
   if (pill.classList.contains('split') && !bubbleOn) {
     pill.classList.add('unsplit'); clearTimeout(S.unsplitT);
     S.unsplitT = setTimeout(() => pill.classList.remove('unsplit'), 450);
   }
   pill.classList.toggle('split', bubbleOn);
-  pill.classList.toggle('art-compact', !cl && !pomo && hasArt);
+  pill.classList.toggle('art-compact', !cl && !pomo && hasArt && !bubbleOn);
   pill.classList.toggle('art-paused', !playing);
-  show('cFocus', !cl && pomo);
+  show('cFocus', !cl && pomo && !buddyState);
   show('cNote', !buddyState && !pomo && S.media.active && !hasArt);
   show('cDot', !buddyState && !pomo && !S.media.active);
   updateTuck();

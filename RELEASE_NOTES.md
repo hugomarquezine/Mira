@@ -1,3 +1,9 @@
+## Novidades da 1.0.24
+
+- A ilha se divide como no iPhone: com o Claude trabalhando e música tocando, o Claude fica na ilha (com há quanto tempo ele está trabalhando) e a capa da música vai para uma bolinha ao lado. Clicar na ilha abre o Claude; na bolinha, a mídia.
+- Ao pausar a música, a capa apaga e, depois de 5 segundos, a bolinha volta para dentro da ilha.
+- O atalho para fechar o WinIsland mudou para Ctrl+Alt+Shift+Q. O antigo (Ctrl+Shift+Q) é usado por outros apps, como o Firefox, e fechava o WinIsland junto sem querer.
+- Toda vez que o app abre ou fecha, o motivo fica anotado no log.
 ## Novidades da 1.0.23
 
 - Apps instalados pelo Chrome ou pelo Edge (PWA) agora aparecem no dock como apps próprios, com o nome e o ícone deles, em vez de ficarem misturados com o navegador. Também dá para fixá-los.
@@ -116,5 +122,5 @@
 - **Monitor do Claude Code**: um bonequinho avisa quando um agente pede permissão, faz uma pergunta ou termina. Ligue em *PC → engrenagem → Avisos do Claude Code*.
 - **Iniciar com o Windows**: também em *PC → engrenagem*.
 
-Fechar: `Ctrl+Shift+Q`. A barra do Windows volta sozinha (inclusive ao desinstalar).
+Fechar: `Ctrl+Alt+Shift+Q`. A barra do Windows volta sozinha (inclusive ao desinstalar).
 Desinstalar: Configurações → Aplicativos → WinIsland.

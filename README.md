@@ -35,7 +35,7 @@ Depois é só abrir o **`INICIAR_ILHA.bat`** (ou `npm start`). Sem git: baixe o 
 | | |
 |---|---|
 | **`INICIAR_ILHA.bat`** | abre (na 1ª vez instala as dependências sozinho) |
-| `Ctrl+Shift+Q` ou **×** na aba PC | fecha e devolve a barra do Windows |
+| `Ctrl+Alt+Shift+Q` ou **×** na aba PC | fecha e devolve a barra do Windows |
 | **`RESTAURAR_BARRA.bat`** | emergência: fecha tudo e devolve a barra do Windows |
 
 ## Ajustes (aba PC → engrenagem)
@@ -48,7 +48,7 @@ Depois é só abrir o **`INICIAR_ILHA.bat`** (ou `npm start`). Sem git: baixe o 
 Ao abrir, o WinIsland liga o **"ocultar automaticamente"** da barra do Windows, esconde ela e reserva uma faixa de 64px embaixo para o dock. Assim janelas maximizadas param acima do dock, como numa barra de verdade.
 
 Ela volta ao estado original de 3 jeitos, um como reserva do outro:
-1. Fechando o app normalmente (`Ctrl+Shift+Q` / ×).
+1. Fechando o app normalmente (`Ctrl+Alt+Shift+Q` / ×).
 2. **Vigia:** um processo separado espera o app fechar. Se o app travar ou for morto, o vigia devolve a barra em ~1s. Testado matando o app à força. O log fica em `%APPDATA%\WinIsland\vigia.log`.
 3. `RESTAURAR_BARRA.bat`.
 
