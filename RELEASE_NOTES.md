@@ -1,3 +1,8 @@
+## Novidades da 1.0.22
+
+- A bolinha do Claude ficou com cara de Dynamic Island: agora é uma mini ilha do mesmo preto e da mesma altura da ilha principal, presa no topo da tela, que sai de dentro dela ao aparecer e volta para dentro ao sumir.
+- O bonequinho ficou maior e centralizado, e a bolinha reage ao passar o mouse e ao clicar.
+- Corrigido: depois de abrir a ilha pela bolinha, entrar pela ilha principal abria de novo no Claude. Agora volta para a aba de antes (música etc.).
 ## Novidades da 1.0.21
 
 - Com música tocando e o Claude Code trabalhando, o bonequinho agora fica numa bolinha redonda colada à esquerda da ilha. Ela entra deslizando de trás da ilha e volta para ela ao sumir.

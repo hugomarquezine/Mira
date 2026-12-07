@@ -425,37 +425,44 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: def
   transition: width 320ms cubic-bezier(0.32, 0.72, 0, 1), left 320ms cubic-bezier(0.32, 0.72, 0, 1),
     height var(--dur) var(--spring), border-radius var(--dur) var(--spring), translate 420ms cubic-bezier(0.32, 0.72, 0, 1);
 }
-.pill.compact.split { width: 160px; left: calc(50% + 17px); }
+.pill.compact.split { width: 160px; left: calc(50% + 21px); border-left-color: transparent;
+  transition-duration: 380ms, 380ms, var(--dur), var(--dur), 420ms; }
 .pill.compact ~ .ear { transition: left 320ms cubic-bezier(0.32, 0.72, 0, 1), translate 420ms cubic-bezier(0.32, 0.72, 0, 1), opacity 160ms ease; }
-.pill.compact.split ~ .ear.l { left: calc(50% - 74px); } /* orelha acompanha a borda: ilha simétrica */
-.pill.compact.split ~ .ear.r { left: calc(50% + 96px); }
+.pill.compact.split ~ .ear.l { opacity: 0; transition-delay: 0ms, 0ms, 200ms; } /* a orelha de fora passa a ser da bolinha */
+.pill.compact.split ~ .ear.r { left: calc(50% + 100px); }
 .pill { z-index: 2; }
 
-/* bolinha da segunda atividade (Claude, ou outra que vier): satélite redondo, claramente menor que a ilha.
-   Nasce de trás da ilha (desliza + cresce) e volta pra ela ao sumir, mais rápido na saída. */
+/* segunda atividade, como no iPhone: uma mini ilha do mesmo material e da mesma altura,
+   que se solta de dentro da ilha principal (sai de trás dela) e volta pra ela ao sumir */
 .bubble {
-  position: absolute; z-index: 1; top: 4px; left: calc(50% - 97px);
-  width: 26px; height: 26px; padding: 0; border-radius: 50%;
-  background: var(--bg); border: 1px solid var(--edge);
-  display: grid; place-items: center;
-  opacity: 0; transform: translateX(22px) scale(.5); transform-origin: 100% 50%;
-  transition: opacity 140ms ease 40ms, transform 180ms cubic-bezier(0.4, 0, 1, 1);
-  box-shadow: 0 6px 16px -4px rgba(0,0,0,.45), 0 1px 4px rgba(0,0,0,.25);
-  pointer-events: none; cursor: pointer;
+  position: absolute; z-index: 1; top: 0; left: calc(50% - 101px);
+  width: 34px; height: 34px; padding: 0;
+  border-radius: 0 0 17px 17px;
+  background: var(--bg); border: 1px solid var(--edge); border-top: 0; border-right: 0;
+  box-shadow: 0 10px 30px -6px rgba(0,0,0,.45), 0 2px 8px rgba(0,0,0,.25);
+  display: grid; place-items: center; cursor: pointer;
+  opacity: 0; transform: translateX(44px) scaleX(.7); transform-origin: 100% 50%;
+  transition: transform 300ms cubic-bezier(0.32, 0.72, 0, 1) 60ms, opacity 100ms ease 260ms;
+  pointer-events: none;
 }
-.bubble .buddy { width: 16px; height: 16px; translate: 0 1px; }
+/* orelha de fora da bolinha: o conjunto continua "saindo" da borda da tela */
+.bubble::before { content: ''; position: absolute; top: 0; left: -11px; width: 12px; height: 12px;
+  background: radial-gradient(circle at 0 100%, transparent 11.4px, var(--bg) 12px); }
+.bubble .buddy { width: 22px; height: 22px; translate: 0 2px; transition: opacity 90ms ease, scale 120ms cubic-bezier(.4,0,1,1); }
+.bubble:not(.show) .buddy { opacity: 0; scale: .6; }
 .bubble.show { opacity: 1; transform: none; pointer-events: auto;
-  transition: opacity 200ms ease 60ms, transform 340ms cubic-bezier(0.32, 0.72, 0, 1) 60ms; }
-.bubble.show:hover { border-color: rgba(255,255,255,.2); transform: scale(1.06); transition: transform 160ms cubic-bezier(0.32, 0.72, 0, 1), border-color 160ms ease; }
-.bubble.show:active { transform: scale(.94); transition-duration: 80ms; }
-.bubble:focus-visible { outline: none; box-shadow: 0 0 0 2px #0A0A0C, 0 0 0 4px #D97757; }
-/* saída espelha a entrada: a bolinha recolhe primeiro, a ilha cresce logo depois */
-.pill.compact.unsplit, .pill.compact.unsplit ~ .ear { transition-delay: 60ms; }
-.pill:not(.compact) ~ .bubble, .pill.tucked ~ .bubble { opacity: 0; transform: translateX(22px) scale(.5); }
+  transition: transform 380ms cubic-bezier(0.32, 0.72, 0, 1) 40ms, opacity 80ms ease 40ms; }
+.bubble.show .buddy { transition: opacity 200ms ease 220ms, scale 260ms cubic-bezier(0.32, 0.72, 0, 1) 220ms; }
+.bubble.show:hover { background: #141418; }
+.bubble.show:hover .buddy { filter: brightness(1.2); }
+.bubble.show:active { transform: scale(.94); transform-origin: 50% 0; transition: transform 80ms ease; }
+.bubble:focus-visible { outline: none; box-shadow: 0 0 0 2px rgba(217,119,87,.9), 0 10px 30px -6px rgba(0,0,0,.45), 0 2px 8px rgba(0,0,0,.25); }
+/* saída espelha a entrada: a bolinha volta pra dentro primeiro, a ilha cresce logo depois */
+.pill.compact.unsplit, .pill.compact.unsplit ~ .ear { transition-delay: 120ms; }
+.pill:not(.compact) ~ .bubble, .pill.tucked ~ .bubble { opacity: 0; transform: translateX(44px) scaleX(.7); }
 @media (prefers-reduced-motion: reduce) {
   .bubble, .bubble.show, .pill:not(.compact) ~ .bubble { transform: none !important; transition: opacity 150ms ease !important; }
   .pill.compact, .pill.compact ~ .ear { transition-duration: 0ms !important; }
-  .bubble.show:hover, .bubble.show:active { transform: none; }
   .pill.compact.claude-alert { animation: none; box-shadow: 0 10px 30px -6px rgba(0,0,0,.45), 0 2px 8px rgba(0,0,0,.25), 0 0 0 2px rgba(217,119,87,.45); }
 }
 .v-compact .eq { height: 16px; }

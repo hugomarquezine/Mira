@@ -97,11 +97,17 @@ pill.addEventListener('mouseenter', () => {
   clearTimeout(enterT);
   enterT = setTimeout(() => {
     if (!S.hovering || S.mode === 'notify') return;
-    if (claudeAlerts().length || S.bubbleHover) setTab('claude');
+    pickTab(S.bubbleHover);
     setMode('expanded');
   }, S.bubbleHover ? 400 : 220); // pela bolinha, espera mais: passar por ela não abre sem querer
 });
-const openFromBubble = () => { clearTimeout(enterT); setTab('claude'); setMode('expanded'); };
+// a bolinha abre o Claude só daquela vez: entrar depois pela ilha volta pra aba de antes (música etc.)
+function pickTab(fromBubble) {
+  if (fromBubble) { if (!S.viaBubble) S.tabBack = S.tab === 'claude' ? 'media' : S.tab; S.viaBubble = true; setTab('claude'); return; }
+  if (claudeAlerts().length) { S.viaBubble = false; setTab('claude'); return; }
+  if (S.viaBubble) { S.viaBubble = false; setTab(S.tabBack || 'media'); }
+}
+const openFromBubble = () => { clearTimeout(enterT); pickTab(true); setMode('expanded'); };
 $('bubble').addEventListener('mousedown', openFromBubble);
 $('bubble').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openFromBubble(); } });
 // atalho global (Ctrl+Alt+Shift+C): abre e fecha o painel do Claude sem mouse.
@@ -118,7 +124,7 @@ api.onOpenClaude && api.onOpenClaude(() => {
 $('bubble').addEventListener('mouseleave', (e) => { if (!overPill(e)) pill.dispatchEvent(new MouseEvent('mouseleave')); });
 pill.addEventListener('mousedown', () => {
   if (S.mode === 'notify' && S.notifClaude) { api.claudeFocus && api.claudeFocus(S.notifClaude); return; }
-  if (S.mode === 'compact') { clearTimeout(enterT); if (claudeAlerts().length) setTab('claude'); setMode('expanded'); }
+  if (S.mode === 'compact') { clearTimeout(enterT); pickTab(false); setMode('expanded'); }
 });
 pill.addEventListener('mouseleave', (e) => {
   if (e.isTrusted && overPill(e)) return; // ainda está em cima: evento falso
@@ -164,7 +170,7 @@ function setTab(name) {
   pill.classList.toggle('tab-media', name === 'media');
   moveGlider();
 }
-tabs.forEach((t) => t.addEventListener('click', () => setTab(t.dataset.tab)));
+tabs.forEach((t) => t.addEventListener('click', () => { S.viaBubble = false; setTab(t.dataset.tab); }));
 
 /* ---------------------------------------------------------------- relógio */
 function fmtClock(d = new Date()) {
