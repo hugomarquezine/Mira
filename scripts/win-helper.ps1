@@ -76,6 +76,7 @@ while ($true) {
     try {
         switch ($cmd) {
             'state'      { Reply $id ([WinNative]::State([uint32]$SelfPid)) }
+            'why'        { Reply $id (Str ([WinNative]::Why([long]$p[2]))) }
             'activate'   { Reply $id (Bool ([WinNative]::Activate([long]$p[2]))) }
             'minimize'   { Reply $id (Bool ([WinNative]::Minimize([long]$p[2]))) }
             'close'      { Reply $id (Bool ([WinNative]::Close([long]$p[2]))) }

@@ -1,3 +1,8 @@
+## Novidades da 1.0.23
+
+- Apps instalados pelo Chrome ou pelo Edge (PWA) agora aparecem no dock como apps próprios, com o nome e o ícone deles, em vez de ficarem misturados com o navegador. Também dá para fixá-los.
+- Janelas que ficam sem título por um instante (o WhatsApp, por exemplo) não somem mais do dock.
+- Quando um app aberto some do dock, o motivo fica anotado no log, para facilitar achar a causa.
 ## Novidades da 1.0.22
 
 - A bolinha do Claude ficou com cara de Dynamic Island: agora é uma mini ilha do mesmo preto e da mesma altura da ilha principal, presa no topo da tela, que sai de dentro dela ao aparecer e volta para dentro ao sumir.

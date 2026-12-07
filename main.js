@@ -628,6 +628,7 @@ async function iconFor(key, tries) {
 let lastDockJson = '';
 let polling = false;
 let lastState = { windows: [], fg: 0 };
+let lastPollErr = '';
 
 async function pollWindows() {
   if (polling || quitting) return;
@@ -637,7 +638,7 @@ async function pollWindows() {
     lastState = st;
     setFullscreen(!!st.fullscreen);
     if (dock) await pushDock(st);
-  } catch {} finally { polling = false; }
+  } catch (e) { if (e && e.message !== lastPollErr) { lastPollErr = e.message; log('erro ao atualizar o dock:', e.message); } } finally { polling = false; }
 }
 
 // fixar/remover pelo próprio dock: por cima dos fixados da barra do Windows, sem mexer nela.
@@ -676,6 +677,8 @@ async function pushDock(st) {
     // app da Store (Calculadora, Configurações…): agrupa pelo id do app (AUMID) e usa o logo oficial do pacote
     const frameHost = /ApplicationFrameHost\.exe$/i.test(w.exe || '');
     if (frameHost) w.name = w.title;
+    // app do Chrome/Edge (PWA): o nome é o começo do título ("SP Mais - Página" → "SP Mais")
+    if (w.pwa) w.name = String(w.title || '').split(/ [-–—|] /)[0] || w.title;
     // perfil do Chrome/Edge (que não seja o padrão): botão próprio, com o nome e o avatar do perfil
     const prof = w.profile && w.profile.id ? w.profile : null;
     const groupKey = prof ? 'profile:' + prof.id : w.aumid ? 'aumid:' + w.aumid : frameHost ? 'uwp:' + w.title : w.exe;
@@ -688,10 +691,12 @@ async function pushDock(st) {
       if (!frameHost || w.aumid) { it.group = groupKey; it.pinnable = !!(prof || w.aumid || (w.exe && !/\\WindowsApps\\/i.test(w.exe))); }
       items.push(it);
       byExe.set(norm(groupKey), it);
-      const store = !!w.aumid || frameHost || /\\WindowsApps\\/i.test(w.exe || '');
+      const store = (!!w.aumid && !w.pwa) || frameHost || /\\WindowsApps\\/i.test(w.exe || '');
       const icoM = prof && /^(.*?)(?:,(-?\d+))?$/.exec(prof.icon || '');
       const tries = prof
         ? [icoM && icoM[1] && { file: icoM[1], index: Number(icoM[2] || 0) }, { hwnd: w.hwnd }, { file: w.exe }]
+        : w.pwa
+        ? [{ hwnd: w.hwnd }, { file: w.exe }] // ícone do próprio app, que a janela carrega
         : store
         ? [w.aumid && { aumid: w.aumid }, { hwnd: w.hwnd }, !frameHost && { file: w.exe }]
         : [{ file: w.exe }, { hwnd: w.hwnd }];
@@ -719,8 +724,24 @@ async function pushDock(st) {
   items.length = 0;
   items.push(...pinned, ...running);
   for (const it of running) { delete it.order; delete it.started; }
+  watchVanished(running, st);
   const json = JSON.stringify(items);
   if (json !== lastDockJson) { lastDockJson = json; send(dock, 'dock-items', items); }
+}
+
+// app que sumiu do dock: se a janela ainda existe, anota no log o motivo (para achar casos como o WhatsApp sumindo aberto)
+let prevRunning = new Map();
+function watchVanished(running, st) {
+  const now = new Map(running.map((i) => [i.key, { name: i.name, hwnds: i.windows.map((w) => w.hwnd) }]));
+  const pinnedLive = new Set(); // fixado que continua aberto não conta
+  for (const w of st.windows) pinnedLive.add(w.hwnd);
+  for (const [k, v] of prevRunning) {
+    if (now.has(k) || v.hwnds.some((h) => pinnedLive.has(h))) continue;
+    for (const h of v.hwnds) {
+      helper.call('why', h).then((r) => { if (r && r !== 'fechou') log('dock: sumiu', v.name, h, '→', r); }).catch(() => {});
+    }
+  }
+  prevRunning = now;
 }
 
 function findItem(key) { try { return JSON.parse(lastDockJson).find((i) => i.key === key); } catch { return null; } }

@@ -97,7 +97,8 @@ public static class WinNative
         catch { return null; }
     }
 
-    const int GWL_EXSTYLE = -20;
+    const int GWL_EXSTYLE = -20, GWL_STYLE = -16;
+    const long WS_CAPTION = 0xC00000;
     const long WS_EX_TOOLWINDOW = 0x80, WS_EX_APPWINDOW = 0x40000, WS_EX_NOACTIVATE = 0x8000000;
     const uint GW_OWNER = 4;
     const int DWMWA_CLOAKED = 14;
@@ -218,6 +219,23 @@ public static class WinNative
         return found;
     }
 
+    // por que uma janela não entra no dock (para o log, quando um app aberto some)
+    public static string Why(long hl)
+    {
+        IntPtr h = new IntPtr(hl);
+        if (!IsWindow(h)) return "fechou";
+        if (!IsWindowVisible(h)) return "invisível";
+        long ex = GetWindowLongPtr(h, GWL_EXSTYLE).ToInt64();
+        bool app = (ex & WS_EX_APPWINDOW) != 0;
+        if (!app && GetWindow(h, GW_OWNER) != IntPtr.Zero) return "tem dono";
+        if (!app && (ex & WS_EX_TOOLWINDOW) != 0) return "toolwindow";
+        if ((ex & WS_EX_NOACTIVATE) != 0 && !app) return "noactivate";
+        int c = 0; try { DwmGetWindowAttribute(h, DWMWA_CLOAKED, out c, 4); } catch { }
+        if (c != 0) return "escondida pelo Windows (cloaked " + c + ")";
+        if (Title(h).Length == 0) return "sem título, estilo 0x" + GetWindowLongPtr(h, GWL_STYLE).ToInt64().ToString("X");
+        return "visível";
+    }
+
     // ------------------------------------------------------------------ janelas (lista estilo alt-tab)
     public static string State(uint selfPid)
     {
@@ -235,7 +253,9 @@ public static class WinNative
             if ((ex & WS_EX_NOACTIVATE) != 0 && !app) return true;
             if (Cloaked(h)) return true;
             string title = Title(h);
-            if (title.Length == 0) return true;
+            // janela sem título: a barra do Windows mostra mesmo assim (o WhatsApp, por exemplo, às vezes
+            // fica sem título); aqui só aceita se for janela de verdade, com moldura
+            if (title.Length == 0 && (GetWindowLongPtr(h, GWL_STYLE).ToInt64() & WS_CAPTION) != WS_CAPTION) return true;
             string cls = Cls(h);
             if (cls == "Progman" || cls == "WorkerW" || cls == "Shell_TrayWnd" || cls == "Shell_SecondaryTrayWnd") return true;
             uint pid; GetWindowThreadProcessId(h, out pid);
@@ -243,6 +263,10 @@ public static class WinNative
             string exe = ExeOf(pid);
             uint rp = RealPid(h, pid, exe);
             if (rp != pid) exe = ExeOf(rp);
+            if (title.Length == 0) title = Describe(exe);
+            // app instalado pelo Chrome/Edge (PWA): tem id próprio (Chrome._crx_…), vira um botão separado do navegador
+            string pwa = cls == "Chrome_WidgetWin_1" ? AppProp(h, 5) : null;
+            if (pwa != null && pwa.IndexOf("_crx_", StringComparison.OrdinalIgnoreCase) < 0) pwa = null;
             if (!first) sb.Append(',');
             first = false;
             sb.Append("{\"hwnd\":").Append(h.ToInt64())
@@ -252,9 +276,10 @@ public static class WinNative
               .Append(",\"cls\":").Append(J(cls))
               .Append(",\"min\":").Append(IsIconic(h) ? "true" : "false")
               .Append(",\"started\":").Append(rp != pid || !exe.EndsWith("ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase) ? StartedAt(rp) : 0)
-              .Append(",\"aumid\":").Append(J(exe.IndexOf(@"\WindowsApps\",StringComparison.OrdinalIgnoreCase) >= 0 || exe.EndsWith("ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase) ? Aumid(h) : null))
+              .Append(",\"aumid\":").Append(J(pwa ?? (exe.IndexOf(@"\WindowsApps\",StringComparison.OrdinalIgnoreCase) >= 0 || exe.EndsWith("ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase) ? Aumid(h) : null)))
+              .Append(",\"pwa\":").Append(pwa != null ? "true" : "false")
               ;
-            if (cls == "Chrome_WidgetWin_1")
+            if (cls == "Chrome_WidgetWin_1" && pwa == null)
             {
                 string cmd = AppProp(h, 2);
                 if (cmd != null && cmd.IndexOf("--profile-directory=", StringComparison.OrdinalIgnoreCase) >= 0
