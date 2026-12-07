@@ -320,7 +320,16 @@ public static class WinNative
     }
 
     // ------------------------------------------------------------------ ações de janela
-    static void AltTap() { keybd_event(0x12, 0, 0, UIntPtr.Zero); keybd_event(0x12, 0, 2, UIntPtr.Zero); }
+    // Um Alt "fantasma" libera a trava de foco do Windows. Nunca dois seguidos: Alt-Alt é atalho de alguns apps
+    // (o Claude, por exemplo, escondia a própria janela logo depois do clique no dock)
+    static long lastAltTap = 0;
+    static void AltTap()
+    {
+        long now = Environment.TickCount;
+        if (now - lastAltTap < 800 && now >= lastAltTap) return;
+        lastAltTap = now;
+        keybd_event(0x12, 0, 0, UIntPtr.Zero); keybd_event(0x12, 0, 2, UIntPtr.Zero);
+    }
 
     public static bool Activate(long hwnd)
     {
@@ -350,6 +359,17 @@ public static class WinNative
         SetWindowPos(h, new IntPtr(-1), 0, 0, 0, 0, 0x0003 | 0x0040); // TOPMOST, sem mover/redimensionar
         SetWindowPos(h, new IntPtr(-2), 0, 0, 0, 0, 0x0003 | 0x0040); // e tira o topmost
         return GetForegroundWindow() == h;
+    }
+
+    // o app escondeu a janela logo depois do clique: mostra de novo (era o que a pessoa queria ao clicar)
+    public static bool Unhide(long hwnd)
+    {
+        IntPtr h = new IntPtr(hwnd);
+        if (!IsWindow(h) || IsWindowVisible(h)) return false;
+        ShowWindow(h, 5); // SW_SHOW
+        BringWindowToTop(h);
+        SetForegroundWindow(h);
+        return IsWindowVisible(h);
     }
 
     public static bool Minimize(long hwnd)

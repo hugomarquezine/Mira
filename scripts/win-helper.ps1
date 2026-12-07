@@ -79,6 +79,7 @@ while ($true) {
             'why'        { Reply $id (Str ([WinNative]::Why([long]$p[2]))) }
             'activate'   { Reply $id (Bool ([WinNative]::Activate([long]$p[2]))) }
             'minimize'   { Reply $id (Bool ([WinNative]::Minimize([long]$p[2]))) }
+            'unhide'     { Reply $id (Bool ([WinNative]::Unhide([long]$p[2]))) }
             'close'      { Reply $id (Bool ([WinNative]::Close([long]$p[2]))) }
             'reveal'     { Reply $id (Bool ([WinNative]::Reveal([long]$p[2]))) }
             'key'        { [WinNative]::Key([int]$p[2]); Reply $id 'true' }

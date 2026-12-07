@@ -795,6 +795,14 @@ ipcMain.on('dock-click', async (_e, { key, button }) => {
     else {
       const next = idx >= 0 ? it.windows[(idx + 1) % it.windows.length] : it.windows[0];
       log('ativar', next.hwnd, '→', await helper.call('activate', next.hwnd));
+      // rede de segurança: se o app esconder a janela logo depois do clique, o dock mostra de novo
+      setTimeout(async () => {
+        try {
+          if (await helper.call('why', next.hwnd) !== 'invisível') return;
+          log('o app', it.name, 'escondeu a janela depois do clique: mostrando de novo →', await helper.call('unhide', next.hwnd));
+          pollWindows();
+        } catch {}
+      }, 350);
     }
   } catch (e) { log('erro no clique:', e.message); }
   setTimeout(pollWindows, 120);

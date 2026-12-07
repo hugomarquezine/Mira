@@ -1,3 +1,7 @@
+## Novidades da 1.0.25
+
+- Corrigido: ao clicar num app aberto no dock, alguns apps (o Claude, por exemplo) escondiam a própria janela e sumiam do dock, mesmo continuando abertos. O dock agora nunca manda o toque duplo de Alt que causava isso.
+- Se algum app ainda esconder a janela logo depois do clique, o dock mostra a janela de novo e anota no log qual app fez isso.
 ## Novidades da 1.0.24
 
 - A ilha se divide como no iPhone: com o Claude trabalhando e música tocando, o Claude fica na ilha (com há quanto tempo ele está trabalhando) e a capa da música vai para uma bolinha ao lado. Clicar na ilha abre o Claude; na bolinha, a mídia.
