@@ -241,7 +241,7 @@ public static class WinNative
     {
         var sb = new StringBuilder();
         IntPtr fg = GetForegroundWindow();
-        sb.Append("{\"fg\":").Append(fg.ToInt64()).Append(",\"fullscreen\":").Append(IsFullscreen(fg, selfPid) ? "true" : "false").Append(",\"windows\":[");
+        sb.Append("{\"fg\":").Append(fg.ToInt64()).Append(",\"fullscreen\":").Append(IsFullscreen(fg, selfPid) ? "true" : "false").Append(",\"fgcls\":").Append(J(fg == IntPtr.Zero ? "" : Cls(fg))).Append(",\"windows\":[");
         bool first = true;
         EnumWindows(delegate (IntPtr h, IntPtr l)
         {
@@ -314,6 +314,9 @@ public static class WinNative
         if (cls == "Progman" || cls == "WorkerW" || cls == "Shell_TrayWnd") return false;
         uint pid; GetWindowThreadProcessId(fg, out pid);
         if (pid == selfPid) return false;
+        // janela maximizada não é tela cheia: no login, antes do dock reservar a faixa de baixo,
+        // um app que abre maximizado cobre a tela toda e escondia a ilha e o dock por minutos
+        if (IsZoomed(fg) || Cloaked(fg)) return false;
         RECT r; if (!GetWindowRect(fg, out r)) return false;
         RECT m = PrimaryRect();
         return r.Left <= m.Left && r.Top <= m.Top && r.Right >= m.Right && r.Bottom >= m.Bottom;

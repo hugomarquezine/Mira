@@ -1,3 +1,9 @@
+## Novidades da 1.0.27
+
+- Corrigido: ao ligar o PC, a Mira podia abrir invisível (sem ilha e sem dock) e com a barra do Windows já escondida. No login, um app que abre maximizado era confundido com tela cheia e a Mira se escondia. Agora janelas maximizadas nunca contam como tela cheia.
+- Aberta junto com o Windows, a Mira espera a área de trabalho ficar pronta antes de aparecer e, alguns segundos depois, redesenha a ilha e o dock por garantia.
+- Mais leve: o bonequinho do Claude agora anima em quadros, como sprite de pixel art. A ilha gasta cerca de um quarto a menos de CPU e metade de placa de vídeo enquanto o Claude trabalha.
+- Quando a Mira se esconde por tela cheia, o log anota qual janela causou isso.
 ## Novidades da 1.0.26
 
 - O WinIsland agora se chama **Mira**. Site novo: mira.hugomarquezine.com.

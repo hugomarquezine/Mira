@@ -646,6 +646,7 @@ async function pollWindows() {
   try {
     const st = await helper.call('state');
     lastState = st;
+    if (!!st.fullscreen !== fullscreen && st.fullscreen) log('tela cheia detectada, janela da frente:', st.fgcls || '?');
     setFullscreen(!!st.fullscreen);
     if (dock) await pushDock(st);
   } catch (e) { if (e && e.message !== lastPollErr) { lastPollErr = e.message; log('erro ao atualizar o dock:', e.message); } } finally { polling = false; }
@@ -1174,6 +1175,17 @@ app.on('second-instance', () => {
 app.whenReady().then(async () => {
   const t0 = Date.now();
   helper = new Helper();
+  // aberto pelo Windows no login: a área de trabalho ainda está montando (apps abrindo maximizados,
+  // barra do Windows ainda não existe). Espera a barra existir e mais um respiro antes de criar as janelas.
+  const AUTOSTART = process.argv.includes('--autostart');
+  if (AUTOSTART) {
+    for (let i = 0; i < 40; i++) {
+      try { if (await helper.call('taskbarexists')) break; } catch {}
+      await new Promise((r) => setTimeout(r, 500));
+    }
+    await new Promise((r) => setTimeout(r, 2500));
+    log(`início do Windows: área de trabalho pronta em ${Date.now() - t0} ms`);
+  }
   if (CONFIG.island) { createIsland(); startMediaWatcher(); setInterval(sampleSystem, 1500); }
   if (CONFIG.island && CONFIG.claudeMonitor) startClaudeServer();
   if (CONFIG.dock) {
@@ -1237,6 +1249,13 @@ app.whenReady().then(async () => {
     const ok = globalShortcut.register('CommandOrControl+Alt+Shift+C', () => send(island, 'open-claude'));
     island && island.webContents.once('did-finish-load', () => send(island, 'claude-key', ok));
   }
+
+  // e por garantia, uns segundos depois do login, recarrega e redesenha as duas janelas uma vez
+  if (AUTOSTART && !TEST) setTimeout(() => {
+    log('início do Windows: redesenhando ilha e dock por garantia');
+    for (const w of [island, dock]) if (w && !w.isDestroyed()) w.webContents.reload();
+    setTimeout(() => recoverAfterSleep('início do Windows'), 1500);
+  }, 12000);
 
   if (TEST) (island || dock).webContents.once('did-finish-load', runSelfTest);
   else setTimeout(() => { refreshStartupLink(); refreshHooks(); }, 8000); // fora do caminho de abertura
