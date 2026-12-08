@@ -169,6 +169,7 @@ function setTab(name) {
   tabs.forEach((t) => t.classList.toggle('active', t.dataset.tab === name));
   panels.forEach((p) => p.classList.toggle('active', p.dataset.panel === name));
   pill.classList.toggle('tab-media', name === 'media');
+  syncSettingsSize();
   moveGlider();
 }
 tabs.forEach((t) => t.addEventListener('click', () => { S.viaClaude = false; setTab(t.dataset.tab); }));
@@ -239,33 +240,50 @@ api.onDemo(demoNotify);
 if (api.onNotify) api.onNotify((n) => notify(n));
 /* ajustes (aba PC → engrenagem) */
 const pcPanel = document.querySelector('[data-panel="pc"]');
+// com os ajustes abertos a ilha cresce para baixo: cabem os 4 interruptores
+function syncSettingsSize() { const pp = document.querySelector('[data-panel="pc"]'); pill.classList.toggle('pc-settings', S.tab === 'pc' && !!pp && pp.classList.contains('settings')); }
 function paintSettings(st) {
   if (!st) return;
   if (S.hooksOn !== st.claudeHooks) { S.hooksOn = st.claudeHooks; lastListSig = ''; renderClaude(); }
   $('swStartup').setAttribute('aria-checked', String(!!st.startup));
   $('swClaude').setAttribute('aria-checked', String(!!st.claudeHooks));
   $('swHide').setAttribute('aria-checked', String(!!st.autoHide));
+  $('swDock').setAttribute('aria-checked', String(!!st.dock));
   S.autoHide = !!st.autoHide; updateTuck();
 }
-$('setBtn').addEventListener('click', async () => {
-  const on = !pcPanel.classList.contains('settings');
+async function toggleSettings(on = !pcPanel.classList.contains('settings')) {
   pcPanel.classList.toggle('settings', on);
+  $('setBtn').setAttribute('aria-expanded', String(on));
+  syncSettingsSize();
   if (on && api.settings) paintSettings(await api.settings());
-});
-for (const [id, key] of [['swStartup', 'startup'], ['swClaude', 'claudeHooks'], ['swHide', 'autoHide']]) {
+}
+$('setBtn').addEventListener('click', () => toggleSettings());
+$('setDone').addEventListener('click', () => toggleSettings(false));
+// trocar de aba fecha os ajustes (eles ficam por cima da aba PC)
+tabs.forEach((t) => t.addEventListener('click', () => { if (pcPanel.classList.contains('settings')) toggleSettings(false); }));
+for (const [id, key] of [['swStartup', 'startup'], ['swClaude', 'claudeHooks'], ['swHide', 'autoHide'], ['swDock', 'dock']]) {
   $(id).addEventListener('click', async () => {
     if (!api.setSetting) return;
     const btn = $(id);
+    if (btn.dataset.pending) return; // clique duplo (ou no rótulo) enquanto grava: ignora
+    btn.dataset.pending = '1'; btn.setAttribute('aria-busy', 'true');
     const want = btn.getAttribute('aria-checked') !== 'true';
     btn.setAttribute('aria-checked', String(want)); // responde na hora; corrige se falhar
-    btn.classList.add('busy');
-    const r = await api.setSetting(key, want);
+    // "aplicando" só aparece se demorar (150 ms) e fica pelo menos 300 ms, sem piscar
+    const t0 = Date.now();
+    const busyT = setTimeout(() => btn.classList.add('busy'), 150);
+    let r;
+    try { r = await api.setSetting(key, want); } catch (e) { r = { ok: false, error: e && e.message }; }
+    clearTimeout(busyT);
+    if (btn.classList.contains('busy')) await new Promise((res) => setTimeout(res, Math.max(0, 450 - (Date.now() - t0))));
     btn.classList.remove('busy');
-    paintSettings(r);
-    if (!r.ok) notify({ icon: 'i-x', title: 'Não deu certo', sub: r.error || '', color: 'white', ms: 3200 });
-    else if (key === 'autoHide') notify({ icon: 'i-check', title: want ? 'Some quando não há nada' : 'Fica sempre visível', sub: want ? 'Encoste o mouse no topo para trazer de volta' : '', color: 'green', ms: 3000 });
-    else if (key === 'startup') notify({ icon: 'i-check', title: want ? 'Abre junto com o Windows' : 'Não abre mais com o Windows', color: 'green' });
-    else notify({ buddy: want ? 'done' : 'sleep', title: want ? 'Avisos do Claude ligados' : 'Avisos do Claude desligados', sub: want ? 'Reinicie as sessões do Claude já abertas' : '', color: 'green', ms: 3000 });
+    delete btn.dataset.pending; btn.removeAttribute('aria-busy');
+    r = r || { ok: false };
+    if ('startup' in r) paintSettings(r); else btn.setAttribute('aria-checked', String(!want));
+    const name = $(id).closest('.sw-row').querySelector('span').textContent;
+    // o próprio interruptor já confirma: a ilha só vira aviso quando falha ou quando há algo a fazer
+    if (!r.ok) notify({ icon: 'i-x', title: `Não deu para mudar: ${name}`, sub: 'Tente de novo ou reinicie a Mira', color: 'white', ms: 4000 });
+    else if (key === 'claudeHooks' && want) notify({ buddy: 'done', title: 'Avisos do Claude ligados', sub: 'Reinicie as sessões do Claude já abertas', color: 'green', ms: 5000 });
   });
 }
 

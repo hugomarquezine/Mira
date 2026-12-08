@@ -60,6 +60,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: def
   width: 390px; height: 124px; border-radius: 0 0 28px 28px;
   box-shadow: 0 18px 44px -10px rgba(0,0,0,.55), 0 4px 14px rgba(0,0,0,.3), inset 0 1px 0 rgba(255,255,255,.03);
 }
+.pill.expanded.pc-settings { height: 178px; }
 .pill.notify   { width: 320px; height: 58px;  border-radius: 0 0 26px 26px; }
 
 /* orelhas: curvas côncavas que fundem a pílula com a borda de cima da tela (notch) */
@@ -303,14 +304,23 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: def
 .fill.hot { background: var(--orange); }
 .pc-btns { display: flex; flex-direction: column; gap: 4px; }
 /* ajustes: a engrenagem troca os medidores pelos interruptores */
-.pc-set { display: none; flex: 1; flex-direction: column; gap: 6px; }
+.pc-set { display: none; flex: 1; flex-direction: column; gap: 2px; margin: 8px -6px 0 -8px; }
+/* ajustes abertos: "Concluído" no lugar do relógio fecha; a coluna engrenagem/X some e a lista usa a largura toda */
+.x-done { display: none; height: 26px; padding: 0 8px; margin-right: -4px; border-radius: 13px; font-size: 12.5px; font-weight: 600; color: var(--green); cursor: pointer; transition: background 150ms ease, transform 150ms ease; }
+.x-done:hover, .x-done:focus-visible { background: var(--fill-1); }
+.x-done:active { transform: scale(.96); background: rgba(255,255,255,.14); }
+.pill.pc-settings .x-clock { display: none; }
+.pill.pc-settings .x-done { display: inline-block; }
+.pill.pc-settings .tab-glider { opacity: .45; transition: opacity 160ms ease; }
+.panel.settings .pc-btns { display: none; }
 .panel.settings .pc-set { display: flex; }
 .panel.settings .meters { display: none; }
-.panel.settings #setBtn { color: var(--text); background: var(--fill-1); }
-.sw-row { display: flex; align-items: center; justify-content: space-between; font-size: 12.5px; font-weight: 500; color: var(--text); }
+.sw-row { display: flex; align-items: center; justify-content: space-between; min-height: 28px; padding: 0 8px; border-radius: 9px; font-size: 12.5px; font-weight: 500; color: var(--text); transition: background 160ms ease; }
+.sw-row { cursor: pointer; }
+.sw-row:hover, .sw-row:has(.switch:focus-visible) { background: var(--fill-1); }
 .switch {
   width: 38px; height: 22px; border-radius: 11px; border: 0; padding: 0; flex: none; cursor: pointer;
-  background: rgba(120, 120, 128, 0.36); position: relative; transition: background 220ms ease;
+  background: rgba(120, 120, 128, 0.5); position: relative; transition: background 220ms ease;
 }
 .switch i {
   position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%;
@@ -319,7 +329,19 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: def
 }
 .switch[aria-checked="true"] { background: var(--green); }
 .switch[aria-checked="true"] i { transform: translateX(16px); }
-.switch.busy { opacity: .55; pointer-events: none; }
+.switch.busy { pointer-events: none; }
+.switch.busy i { animation: sw-busy 700ms ease-in-out infinite alternate; }
+@keyframes sw-busy { to { opacity: .55; } }
+.switch[aria-checked="false"] { box-shadow: inset 0 0 0 1px rgba(255,255,255,.36); }
+@media (prefers-reduced-motion: reduce) { .switch i { transition-duration: 0ms; } .switch.busy i { animation: none; opacity: .55; } }
+@media (forced-colors: active) {
+  .switch { forced-color-adjust: none; border: 1px solid ButtonText; background: Canvas; }
+  .switch i { background: ButtonText; box-shadow: none; }
+  .switch[aria-checked="true"] { background: Highlight; }
+  .switch[aria-checked="true"] i { background: HighlightText; }
+}
+.switch:focus-visible, .ibtn:focus-visible, .x-done:focus-visible { box-shadow: 0 0 0 2px #000, 0 0 0 4px rgba(255,255,255,.9); }
+@media (forced-colors: active) { .switch:focus-visible, .ibtn:focus-visible, .x-done:focus-visible { outline: 2px solid CanvasText; } }
 
 /* ============ NOTIFICAÇÃO ============ */
 .v-notify { display: flex; align-items: center; padding: 0 18px 0 12px; gap: 11px; }

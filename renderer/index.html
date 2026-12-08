@@ -64,7 +64,7 @@
       </div>
       <div class="x-right">
         <div id="xEq" class="eq sm hidden"><i></i><i></i><i></i><i></i></div>
-        <span id="xClock" class="x-clock">--:--</span>
+        <span id="xClock" class="x-clock">--:--</span><button id="setDone" class="x-done">Concluído</button>
       </div>
     </div>
 
@@ -113,9 +113,10 @@
       <section class="panel" data-panel="pc">
         <div class="pc-row">
           <div class="pc-set">
-            <div class="sw-row"><span>Iniciar com o Windows</span><button id="swStartup" class="switch" role="switch" aria-checked="false"><i></i></button></div>
-            <div class="sw-row"><span>Avisos do Claude Code</span><button id="swClaude" class="switch" role="switch" aria-checked="false"><i></i></button></div>
-            <div class="sw-row"><span>Sumir quando ociosa</span><button id="swHide" class="switch" role="switch" aria-checked="false"><i></i></button></div>
+            <label class="sw-row"><span id="lbStartup">Iniciar com o Windows</span><button id="swStartup" class="switch" role="switch" aria-checked="false" aria-labelledby="lbStartup"><i></i></button></label>
+            <label class="sw-row"><span id="lbClaude">Avisos do Claude Code</span><button id="swClaude" class="switch" role="switch" aria-checked="false" aria-labelledby="lbClaude"><i></i></button></label>
+            <label class="sw-row"><span id="lbHide">Sumir quando ociosa</span><button id="swHide" class="switch" role="switch" aria-checked="false" aria-labelledby="lbHide"><i></i></button></label>
+            <label class="sw-row"><span id="lbDock">Dock no lugar da barra de tarefas</span><button id="swDock" class="switch" role="switch" aria-checked="false" aria-labelledby="lbDock"><i></i></button></label>
           </div>
           <div class="meters">
             <div class="meter">
@@ -128,7 +129,7 @@
             </div>
           </div>
           <div class="pc-btns">
-            <button id="setBtn" class="ibtn sm" title="Ajustes"><svg class="ico"><use href="#i-gear"/></svg></button>
+            <button id="setBtn" class="ibtn sm" title="Ajustes" aria-label="Ajustes" aria-expanded="false"><svg class="ico"><use href="#i-gear"/></svg></button>
             <button id="quitBtn" class="ibtn sm" title="Fechar Mira"><svg class="ico"><use href="#i-x"/></svg></button>
           </div>
         </div>
@@ -137,7 +138,7 @@
   </div>
 
   <!-- ===== NOTIFICAÇÃO ===== -->
-  <div class="view v-notify">
+  <div class="view v-notify" role="status" aria-live="polite">
     <div class="n-icon" id="nIconWrap"><svg class="ico" id="nIcon"><use href="#i-moon"/></svg></div>
     <div class="n-text">
       <div id="nTitle" class="n-title">Modo Foco Ativado</div>

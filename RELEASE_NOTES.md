@@ -1,3 +1,8 @@
+## Novidades da 1.0.28
+
+- O dock agora é opcional: em PC → engrenagem, desligue "Dock no lugar da barra de tarefas" e a barra do Windows volta na hora, sem reiniciar. A Mira fica só com a ilha e mais leve. Para trazer o dock de volta, é só ligar de novo.
+- Os ajustes foram redesenhados: "Concluído" no canto fecha o painel, a linha inteira é clicável e cliques repetidos enquanto um ajuste é aplicado são ignorados.
+- Mais acessível: os interruptores funcionam com o alto contraste do Windows, respeitam "reduzir movimento" e são anunciados corretamente por leitores de tela.
 ## Novidades da 1.0.27
 
 - Corrigido: ao ligar o PC, a Mira podia abrir invisível (sem ilha e sem dock) e com a barra do Windows já escondida. No login, um app que abre maximizado era confundido com tela cheia e a Mira se escondia. Agora janelas maximizadas nunca contam como tela cheia.

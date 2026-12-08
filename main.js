@@ -499,6 +499,7 @@ function claudeDemo() {
 const STATE_DIR = path.join(app.getPath('appData'), 'WinIsland');
 const STATE_FILE = path.join(STATE_DIR, 'taskbar-state.json');
 let taskbarTaken = false;
+let watchdogOn = false; // um vigia por execução: ele confere o arquivo de estado quando o app fecha
 let dockHwnd = 0;
 let reserver = null; // janela invisível que "segura" a faixa embaixo (o Windows move a janela registrada; o dock fica livre)
 
@@ -516,11 +517,12 @@ async function takeTaskbar() {
   fs.writeFileSync(STATE_FILE, JSON.stringify({ origAutoHide: orig, pid: process.pid, at: new Date().toISOString() }));
 
   // vigia separado: se o WinIsland morrer de qualquer jeito, devolve a barra do Windows
+  if (!watchdogOn) { watchdogOn = true;
   const wd = spawn(process.execPath, [path.join(SCRIPTS, 'watchdog.js'), String(process.pid), STATE_DIR], {
     detached: true, stdio: 'ignore', windowsHide: true,
     env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
   });
-  wd.unref();
+  wd.unref(); }
 
   await helper.call('setautohide', 1);
   await helper.call('taskbar', 'hide');
@@ -542,9 +544,9 @@ async function reserveDockSpace() {
 async function keepTaskbarHidden() {
   if (!taskbarTaken || quitting) return;
   try {
-    if (await helper.call('taskbarvis')) await helper.call('taskbar', 'hide'); // Explorer reiniciou / Windows mostrou de novo
+    if (await helper.call('taskbarvis') && taskbarTaken) await helper.call('taskbar', 'hide'); // Explorer reiniciou / Windows mostrou de novo
     const px = Math.round(DOCK.reserve * screen.getPrimaryDisplay().scaleFactor);
-    await helper.call('appbar', dockHwnd, px);
+    if (taskbarTaken && dockHwnd) await helper.call('appbar', dockHwnd, px);
   } catch {}
 }
 
@@ -1077,6 +1079,13 @@ async function runSelfTest() {
   } catch (e) { console.warn('desktop capture:', e.message); }
   log('[test] barra do Windows visível?', await helper.call('taskbarvis'));
   { const d = screen.getPrimaryDisplay(); log('[test] display', JSON.stringify({ b: d.bounds, wa: d.workArea, sf: d.scaleFactor }), 'dock', dock && JSON.stringify(dock.getBounds()), 'innerH', dock && await dock.webContents.executeJavaScript('innerHeight + "/" + document.getElementById("dock").getBoundingClientRect().bottom')); }
+  // dock liga/desliga pelos ajustes, sem reiniciar o app
+  if (dock && island) {
+    await stopDock(); await wait(1500);
+    log('[test] dock desligado:', JSON.stringify({ dock: !!dock, barraVisivel: await helper.call('taskbarvis'), workArea: screen.getPrimaryDisplay().workArea.height, ilhaViva: !island.isDestroyed() }));
+    startDock(); await wait(5000);
+    log('[test] dock religado:', JSON.stringify({ dock: !!dock && !dock.isDestroyed(), visivel: !!dock && dock.isVisible(), barraVisivel: await helper.call('taskbarvis'), workArea: screen.getPrimaryDisplay().workArea.height }));
+  }
   quitApp('fim do autoteste');
 }
 
@@ -1126,7 +1135,7 @@ function setStartup(on) {
   if (r.status !== 0) throw new Error('não consegui criar a tarefa de inicialização: ' + (r.stderr || r.stdout || '').trim());
   return startupOn();
 }
-const settingsNow = () => ({ startup: startupOn(), claudeHooks: hooks.status(), autoHide: TEST ? false : CONFIG.autoHide !== false });
+const settingsNow = () => ({ startup: startupOn(), claudeHooks: hooks.status(), autoHide: TEST ? false : CONFIG.autoHide !== false, dock: !!dock });
 // grava só a chave mudada no config.json do usuário (%APPDATA%\WinIsland), mantendo o resto
 function saveUserConfig(key, value) {
   const f = path.join(DATA_DIR, 'config.json');
@@ -1138,9 +1147,14 @@ function saveUserConfig(key, value) {
   CONFIG[key] = value;
 }
 ipcMain.handle('settings-get', () => settingsNow());
-ipcMain.handle('settings-set', (_e, { key, value }) => {
+ipcMain.handle('settings-set', async (_e, { key, value }) => {
   try {
     if (key === 'startup') setStartup(!!value);
+    else if (key === 'dock') {
+      if (!value && !island) throw new Error('sem a ilha, o dock não pode ser desligado');
+      saveUserConfig('dock', !!value);
+      if (value) startDock(); else await stopDock();
+    }
     else if (key === 'claudeHooks') value ? hooks.install() : hooks.remove();
     else if (key === 'autoHide') saveUserConfig('autoHide', !!value);
     log('ajuste', key, value);
@@ -1163,6 +1177,44 @@ function refreshStartupLink() {
     const q = schtasks(['/Query', '/TN', STARTUP_TASK, '/XML']);
     if (q.status === 0 && (!q.stdout.includes(process.execPath) || (!app.isPackaged && !q.stdout.includes(ROOT)))) setStartup(true);
   } catch (e) { log('início com o Windows:', e.message); }
+}
+
+// ================================================================== dock liga/desliga (ajustes)
+// bandeja: rede com fio ou Wi-Fi, e se o PC tem bateria (PC de mesa não mostra)
+let lastTray = '';
+async function pushTray(force) {
+  try {
+    const info = await helper.call('trayinfo');
+    const k = JSON.stringify(info);
+    if (force || k !== lastTray) { lastTray = k; send(dock, 'tray-info', info); }
+  } catch {}
+}
+function startDock({ t0 = Date.now(), autostart = false } = {}) {
+  if (dock && !dock.isDestroyed()) return;
+  loadPins(); createDock();
+  dock.webContents.on('did-finish-load', () => { lastTray = ''; pushTray(true); pushRecycle(true); });
+  if (CONFIG.hideTaskbar !== false) {
+    dock.webContents.once('did-finish-load', async () => {
+      log(`dock pronto em ${Date.now() - t0} ms`);
+      // aberto pelo Windows logo no login: espera a barra do Windows existir antes de mexer nela
+      if (autostart) {
+        for (let i = 0; i < 40; i++) {
+          try { if (await helper.call('taskbarexists')) break; } catch {}
+          await new Promise((r) => setTimeout(r, 500));
+        }
+      }
+      if (dock) takeTaskbar().catch((e) => console.error('barra:', e.message));
+    });
+  }
+  placeWindows();
+}
+// desligar o dock: devolve a barra do Windows e a faixa de baixo, e fecha a janela do dock
+async function stopDock() {
+  await restoreTaskbar();
+  if (reserver && !reserver.isDestroyed()) reserver.destroy();
+  reserver = null; dockHwnd = 0;
+  const w = dock; dock = null;
+  if (w && !w.isDestroyed()) w.destroy();
 }
 
 // ================================================================== ciclo de vida
@@ -1188,21 +1240,11 @@ app.whenReady().then(async () => {
   }
   if (CONFIG.island) { createIsland(); startMediaWatcher(); setInterval(sampleSystem, 1500); }
   if (CONFIG.island && CONFIG.claudeMonitor) startClaudeServer();
-  if (CONFIG.dock) {
-    loadPins(); createDock(); setInterval(loadPins, 30000);
-    // bandeja: rede com fio ou Wi-Fi, e se o PC tem bateria (PC de mesa não mostra)
-    let lastTray = '';
-    const pushTray = async (force) => {
-      try {
-        const info = await helper.call('trayinfo');
-        const k = JSON.stringify(info);
-        if (force || k !== lastTray) { lastTray = k; send(dock, 'tray-info', info); }
-      } catch {}
-    };
-    dock.webContents.on('did-finish-load', () => { pushTray(true); pushRecycle(true); });
-    setInterval(pushTray, 5000);
-    setInterval(pushRecycle, 3000);
-  }
+  if (CONFIG.dock !== false) startDock({ t0, autostart: AUTOSTART });
+  setInterval(() => { if (dock) loadPins(); }, 30000);
+  setInterval(() => { if (dock) pushTray(); }, 5000);
+  setInterval(() => { if (dock) pushRecycle(); }, 3000);
+  setInterval(keepTaskbarHidden, 3000);
   placeWindows();
 
   setInterval(pollWindows, 700);
@@ -1222,21 +1264,6 @@ app.whenReady().then(async () => {
   setInterval(watchRenderers, 5000);
   screen.on('display-added', placeWindows);
   screen.on('display-removed', placeWindows);
-
-  if (CONFIG.dock && CONFIG.hideTaskbar) {
-    dock.webContents.once('did-finish-load', async () => {
-      log(`dock pronto em ${Date.now() - t0} ms`);
-      // aberto pelo Windows logo no login: espera a barra do Windows existir antes de mexer nela
-      if (process.argv.includes('--autostart')) {
-        for (let i = 0; i < 40; i++) {
-          try { if (await helper.call('taskbarexists')) break; } catch {}
-          await new Promise((r) => setTimeout(r, 500));
-        }
-      }
-      takeTaskbar().catch((e) => console.error('barra:', e.message));
-    });
-    setInterval(keepTaskbarHidden, 3000);
-  }
 
   // demos só em Ctrl+Alt+Shift: Ctrl+Shift+I/C são do DevTools e do terminal, não dá pra roubar
   globalShortcut.register('CommandOrControl+Alt+Shift+I', () => send(island, 'demo-notify'));
