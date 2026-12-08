@@ -1,8 +1,8 @@
 {
   "name": "winisland",
-  "productName": "WinIsland",
-  "version": "1.0.25",
-  "description": "Dynamic Island + Dock minimalistas para Windows 11",
+  "productName": "Mira",
+  "version": "1.0.26",
+  "description": "Mira: Dynamic Island + Dock minimalistas para Windows 11",
   "main": "main.js",
   "private": true,
   "scripts": {
@@ -16,10 +16,10 @@
   },
   "license": "MIT",
   "author": "hugomarquezine",
-  "homepage": "https://github.com/hugomarquezine/WinIsland",
+  "homepage": "https://mira.hugomarquezine.com",
   "build": {
     "appId": "com.winisland.app",
-    "productName": "WinIsland",
+    "productName": "Mira",
     "copyright": "MIT",
     "directories": {
       "output": "dist",
@@ -55,12 +55,12 @@
       "runAfterFinish": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "WinIsland",
+      "shortcutName": "Mira",
       "include": "build/installer.nsh",
-      "artifactName": "WinIsland-Setup-${version}.exe",
+      "artifactName": "Mira-Setup-${version}.exe",
       "installerIcon": "build/icon.ico",
       "uninstallerIcon": "build/icon.ico",
-      "uninstallDisplayName": "WinIsland",
+      "uninstallDisplayName": "Mira",
       "deleteAppDataOnUninstall": false
     }
   }

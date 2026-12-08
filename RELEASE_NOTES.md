@@ -1,3 +1,8 @@
+## Novidades da 1.0.26
+
+- O WinIsland agora se chama **Mira**. Site novo: mira.hugomarquezine.com.
+- Quem atualiza não perde nada: ajustes, avisos do Claude e o início com o Windows continuam funcionando e passam a apontar para o app novo sozinhos.
+- O instalador agora se chama `Mira-Setup-…exe`.
 ## Novidades da 1.0.25
 
 - Corrigido: ao clicar num app aberto no dock, alguns apps (o Claude, por exemplo) escondiam a própria janela e sumiam do dock, mesmo continuando abertos. O dock agora nunca manda o toque duplo de Alt que causava isso.
@@ -116,7 +121,7 @@
 - A ilha agora fica **colada no topo da tela**, com cantos curvos que se fundem à borda (estilo notch).
 
 ## Instalar
-1. Baixe o **`WinIsland-Setup-…exe`** aqui embaixo, em *Assets*.
+1. Baixe o **`Mira-Setup-…exe`** aqui embaixo, em *Assets*.
 2. Abra o arquivo. A instalação é só pro seu usuário (não pede administrador) e a ilha abre sozinha no final.
 3. O Windows pode mostrar **"O Windows protegeu o computador"**, porque o instalador ainda não tem assinatura digital paga. Clique em **Mais informações → Executar assim mesmo**.
 
@@ -127,4 +132,4 @@
 - **Iniciar com o Windows**: também em *PC → engrenagem*.
 
 Fechar: `Ctrl+Alt+Shift+Q`. A barra do Windows volta sozinha (inclusive ao desinstalar).
-Desinstalar: Configurações → Aplicativos → WinIsland.
+Desinstalar: Configurações → Aplicativos → Mira.

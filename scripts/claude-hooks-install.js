@@ -1,4 +1,4 @@
-// WinIsland — instala/remove os hooks do monitor do Claude em ~/.claude/settings.json
+// Mira (antes WinIsland) — instala/remove os hooks do monitor do Claude em ~/.claude/settings.json
 //   node claude-hooks-install.js            → instala (idempotente, faz backup antes)
 //   node claude-hooks-install.js --remove   → remove só os hooks da WinIsland
 // Também é usado pela própria ilha (aba PC → ajustes → "Avisos do Claude Code").
@@ -12,7 +12,7 @@ const SETTINGS = path.join(os.homedir(), '.claude', 'settings.json');
 const HOOK_DIR = __dirname.replace(/app\.asar(?=[\\/]|$)/, 'app.asar.unpacked');
 const HOOK = path.join(HOOK_DIR, 'claude-hook.mjs').replace(/\\/g, '/');
 const isOurs = (h) => h && typeof h.command === 'string' && /claude-hook\.(mjs|cmd)/.test(h.command)
-  && (h.command.includes(HOOK) || /winisland/i.test(h.command));
+  && (h.command.includes(HOOK) || /winisland|[\\/]Mira[\\/]/i.test(h.command));
 
 // evento → matcher (null = evento sem matcher)
 const EVENTS = {
@@ -97,11 +97,26 @@ function apply(install) {
   return status();
 }
 
-module.exports = { status, install: () => apply(true), remove: () => apply(false) };
+// algum hook nosso aponta para outro lugar (o app mudou de pasta) ou o .cmd chama outro executável
+function stale() {
+  try {
+    const { settings } = read();
+    const ours = Object.values(settings.hooks || {}).flatMap((g) => (Array.isArray(g) ? g : []).flatMap((x) => (x.hooks || []).filter(isOurs)));
+    if (!ours.length) return false;
+    return ours.some((h) => {
+      if (h.command.includes(HOOK)) return false;
+      const m = h.command.match(/"([^"]*claude-hook\.cmd)"/);
+      if (!m) return true;
+      try { return !fs.readFileSync(m[1], 'utf8').includes(process.execPath) || !fs.readFileSync(m[1], 'utf8').includes(HOOK.replace(/\//g, '\\')); } catch { return true; }
+    });
+  } catch { return false; }
+}
+
+module.exports = { status, stale, install: () => apply(true), remove: () => apply(false) };
 
 if (require.main === module) {
   const remove = process.argv.includes('--remove');
   apply(!remove);
-  console.log(remove ? 'Hooks da WinIsland removidos.' : `Hooks da WinIsland instalados (${Object.keys(EVENTS).length} eventos).`);
+  console.log(remove ? 'Hooks da Mira removidos.' : `Hooks da Mira instalados (${Object.keys(EVENTS).length} eventos).`);
   console.log('Backup do settings.json anterior salvo ao lado dele. Sessões do Claude Code abertas só passam a avisar a ilha depois de reiniciadas.');
 }

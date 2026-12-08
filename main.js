@@ -1,4 +1,4 @@
-// WinIsland — Dynamic Island + Dock para Windows 11
+// Mira (antes WinIsland) — Dynamic Island + Dock para Windows 11
 const { app, BrowserWindow, screen, ipcMain, globalShortcut, shell, powerMonitor } = require('electron');
 const path = require('path');
 const fs = require('fs');
@@ -9,7 +9,9 @@ const TEST = process.env.WINISLAND_TEST === '1';
 const ROOT = __dirname;
 // instalado, o app fica dentro de app.asar; scripts que o PowerShell/Node executam ficam desempacotados ao lado
 const SCRIPTS = path.join(ROOT.replace(/app\.asar$/, 'app.asar.unpacked'), 'scripts');
+// as pastas de dados continuam com o nome antigo (WinIsland) para quem atualiza não perder ajustes e estado
 const DATA_DIR = path.join(app.getPath('appData'), 'WinIsland');
+try { app.setPath('userData', DATA_DIR); } catch {}
 
 // com a tela desligada o Chromium acha que as janelas estão "tapadas" e para de desenhá-las;
 // em janelas transparentes sempre-no-topo ele às vezes não volta mais. Desliga essa conta.
@@ -1099,7 +1101,7 @@ function startupXml() {
   const cwd = app.isPackaged ? path.dirname(process.execPath) : ROOT;
   return `<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
-  <RegistrationInfo><Description>WinIsland — Dynamic Island + Dock para Windows</Description></RegistrationInfo>
+  <RegistrationInfo><Description>Mira — Dynamic Island + Dock para Windows</Description></RegistrationInfo>
   <Triggers><LogonTrigger><Enabled>true</Enabled><UserId>${x(user)}</UserId></LogonTrigger></Triggers>
   <Principals><Principal id="Author"><UserId>${x(user)}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
   <Settings>
@@ -1147,6 +1149,11 @@ ipcMain.handle('settings-set', (_e, { key, value }) => {
     return { ok: false, error: e.message, ...settingsNow() };
   }
 });
+// o app mudou de pasta (ex.: WinIsland → Mira): os avisos do Claude passam a apontar para a pasta nova
+function refreshHooks() {
+  try { if (hooks.stale()) { hooks.install(); log('avisos do Claude: hooks regravados com o caminho atual'); } }
+  catch (e) { log('avisos do Claude:', e.message); }
+}
 // quem usava o atalho antigo passa pra tarefa; e se a pasta do projeto mudou, regrava com o caminho atual
 function refreshStartupLink() {
   try {
@@ -1161,7 +1168,7 @@ function refreshStartupLink() {
 // abriu de novo com a ilha já aberta: em vez de não fazer nada, avisa na própria ilha
 app.on('second-instance', () => {
   for (const w of [island, dock]) if (w && !w.isDestroyed()) { w.showInactive(); w.moveTop(); applyIgnore(w); }
-  send(island, 'notify', { icon: 'i-check', title: 'WinIsland já está aberta', sub: 'Ctrl+Alt+Shift+Q para fechar', color: 'green' });
+  send(island, 'notify', { icon: 'i-check', title: 'Mira já está aberta', sub: 'Ctrl+Alt+Shift+Q para fechar', color: 'green' });
 });
 
 app.whenReady().then(async () => {
@@ -1232,7 +1239,7 @@ app.whenReady().then(async () => {
   }
 
   if (TEST) (island || dock).webContents.once('did-finish-load', runSelfTest);
-  else setTimeout(refreshStartupLink, 8000); // fora do caminho de abertura
+  else setTimeout(() => { refreshStartupLink(); refreshHooks(); }, 8000); // fora do caminho de abertura
 });
 
 let cleaned = false;

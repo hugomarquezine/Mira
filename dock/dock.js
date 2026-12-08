@@ -1,5 +1,5 @@
 'use strict';
-/* WinIsland — dock */
+/* Mira — dock */
 
 const $ = (id) => document.getElementById(id);
 const api = window.dockApi || { setIgnore() {}, click() {}, windowAction() {}, menu() {}, sys() {}, onItems() {} };

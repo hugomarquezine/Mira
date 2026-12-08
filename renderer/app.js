@@ -1,5 +1,5 @@
 'use strict';
-/* WinIsland — renderer */
+/* Mira — renderer */
 
 const $ = (id) => document.getElementById(id);
 const pill = $('pill');

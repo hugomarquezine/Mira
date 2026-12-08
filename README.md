@@ -1,6 +1,6 @@
-# WinIsland
+# Mira
 
-Dynamic Island + Dock minimalistas para **Windows 11**. Site: **[winisland-app.vercel.app](https://winisland-app.vercel.app)**
+Dynamic Island + Dock minimalistas para **Windows 11**. Site: **[mira.hugomarquezine.com](https://mira.hugomarquezine.com)**. Antes se chamava WinIsland.
 
 - **Ilha:** pílula preta fosca no topo da tela, por cima de qualquer janela. Mostra a música tocando (com capa), Pomodoro, CPU/RAM, e avisa quando o **Claude Code** precisa de você.
 - **Dock:** substitui a barra de tarefas. Mostra seus apps fixados e as janelas abertas de verdade, mais uma bandeja com Wi‑Fi, som e relógio.
@@ -16,16 +16,16 @@ Dynamic Island + Dock minimalistas para **Windows 11**. Site: **[winisland-app.v
 <p align="center"><img src="docs/dock.png" width="440" alt="Dock" /></p>
 
 ## Baixar (mais fácil)
-**[⬇ Baixar o instalador (WinIsland-Setup.exe)](https://github.com/hugomarquezine/WinIsland/releases/latest)**: abra, e a ilha aparece. Não precisa instalar mais nada.
+**[⬇ Baixar o instalador (Mira-Setup.exe)](https://github.com/hugomarquezine/Mira/releases/latest)**: abra, e a ilha aparece. Não precisa instalar mais nada.
 
-O Windows pode avisar **"O Windows protegeu o computador"**, porque o instalador não tem assinatura digital paga. Clique em **Mais informações → Executar assim mesmo**. Para desinstalar: Configurações → Aplicativos → WinIsland (a barra do Windows volta ao normal e os avisos do Claude são desligados).
+O Windows pode avisar **"O Windows protegeu o computador"**, porque o instalador não tem assinatura digital paga. Clique em **Mais informações → Executar assim mesmo**. Para desinstalar: Configurações → Aplicativos → Mira (a barra do Windows volta ao normal e os avisos do Claude são desligados).
 
 ## Rodar pelo código
 Precisa do **Windows 10/11** e do **[Node.js](https://nodejs.org) 18 ou mais novo**.
 
 ```powershell
-git clone https://github.com/hugomarquezine/WinIsland.git
-cd WinIsland
+git clone https://github.com/hugomarquezine/Mira.git
+cd Mira
 npm install
 ```
 
@@ -45,7 +45,7 @@ Depois é só abrir o **`INICIAR_ILHA.bat`** (ou `npm start`). Sem git: baixe o 
 <p align="center"><img src="docs/pc-settings.png" width="420" alt="Ajustes" /></p>
 
 ## A barra de tarefas do Windows (como é devolvida)
-Ao abrir, o WinIsland liga o **"ocultar automaticamente"** da barra do Windows, esconde ela e reserva uma faixa de 64px embaixo para o dock. Assim janelas maximizadas param acima do dock, como numa barra de verdade.
+Ao abrir, a Mira liga o **"ocultar automaticamente"** da barra do Windows, esconde ela e reserva uma faixa de 64px embaixo para o dock. Assim janelas maximizadas param acima do dock, como numa barra de verdade.
 
 Ela volta ao estado original de 3 jeitos, um como reserva do outro:
 1. Fechando o app normalmente (`Ctrl+Alt+Shift+Q` / ×).
