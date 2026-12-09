@@ -1,3 +1,9 @@
+## Novidades da 1.0.29
+
+- Corrigido: cliques no dock que às vezes não abriam o app. O clique esperava numa fila atrás de tarefas de fundo (lixeira, bandeja, ícones), que chegava a 1,5 s; agora o que você faz passa na frente.
+- Menos mini travadas: a Mira não congela mais por até 12 s logo depois de abrir, nem a cada 30 s ao reler os apps fixados. A faixa do dock na tela só é refeita quando realmente se perde, em vez de a cada 3 s.
+- O dock fica pronto bem mais rápido ao ligar o PC.
+- Quando algo fica lento, o log anota onde foi.
 ## Novidades da 1.0.28
 
 - O dock agora é opcional: em PC → engrenagem, desligue "Dock no lugar da barra de tarefas" e a barra do Windows volta na hora, sem reiniciar. A Mira fica só com a ilha e mais leve. Para trazer o dock de volta, é só ligar de novo.

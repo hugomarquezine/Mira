@@ -75,11 +75,16 @@ function quitApp(why) { if (!quitReason) quitReason = why; app.quit(); }
 log('abriu', `v${app.getVersion()}`, process.argv.includes('--autostart') ? '(início do Windows)' : '');
 process.on('uncaughtException', (e) => log('erro no app:', (e && e.stack) || String(e)));
 process.on('unhandledRejection', (e) => log('promessa sem tratamento:', (e && e.stack) || String(e)));
+// travada do processo principal: o "porteiro" do mouse (50 ms) para junto, e clique no dock se perde
+{ let tick = Date.now(); setInterval(() => { const lag = Date.now() - tick - 250; tick = Date.now(); if (lag > 300) log('processo principal travou', `${lag} ms`); }, 250); }
 app.on('child-process-gone', (_e, d) => log('processo caiu:', d.type, d.reason, d.exitCode));
 
 // ================================================================== auxiliar nativo (PowerShell + C#)
 class Helper {
-  constructor() { this.id = 0; this.timeouts = 0; this.pending = new Map(); this.ready = null; this.start(); }
+  // Uma coisa por vez no ajudante: antes tudo ia direto pro PowerShell e um clique no dock esperava
+  // atrás de lixeira, bandeja e ícones (até 1,5 s). Agora a fila fica aqui e o que a pessoa fez
+  // (clique, teclas) passa na frente: no máximo espera o comando que já está rodando.
+  constructor() { this.id = 0; this.timeouts = 0; this.pending = new Map(); this.queue = []; this.busy = null; this.ready = null; this.start(); }
   start() {
     this.proc = spawn('powershell.exe', [
       '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
@@ -88,12 +93,13 @@ class Helper {
     let buf = '';
     let resolveReady;
     this.ready = new Promise((r) => (resolveReady = r));
+    this.ready.then(() => this.pump());
     this.proc.stdout.setEncoding('utf8');
     this.proc.stdout.on('data', (chunk) => {
       buf += chunk;
       let i;
       while ((i = buf.indexOf('\n')) >= 0) {
-        const line = buf.slice(0, i).replace(/^\uFEFF/, '').trim();
+        const line = buf.slice(0, i).replace(/^﻿/, '').trim();
         buf = buf.slice(i + 1);
         if (!line) continue;
         let msg; try { msg = JSON.parse(line); } catch { continue; }
@@ -102,31 +108,45 @@ class Helper {
         if (!p) continue;
         this.pending.delete(msg.id);
         this.timeouts = 0;
+        const ms = Date.now() - p.t0;
+        if (ms > 400) log('ajudante lento:', p.cmd, `${ms} ms`, `(na fila ${p.sent - p.t0} ms, fila ${this.queue.length})`);
         msg.error ? p.reject(new Error(msg.error)) : p.resolve(msg.data);
+        if (this.busy === msg.id) { this.busy = null; this.pump(); }
       }
     });
     this.proc.stderr.on('data', (d) => console.warn('[helper]', String(d).trim()));
     this.proc.on('exit', () => {
       for (const p of this.pending.values()) p.reject(new Error('helper saiu'));
       this.pending.clear();
+      this.busy = null;
       if (!quitting) setTimeout(() => this.start(), 1500);
     });
   }
-  async call(cmd, ...args) {
-    await this.ready;
-    if (!this.proc.stdin.writable) throw new Error('helper indisponível');
-    const id = ++this.id;
+  pump() {
+    if (this.busy || !this.queue.length || !this.proc.stdin.writable) return;
+    const job = this.queue.shift();
+    this.busy = job.id;
+    job.sent = Date.now();
+    this.pending.set(job.id, job);
+    this.proc.stdin.write([job.id, job.cmd, ...job.args].join('|') + '\n');
+    setTimeout(() => {
+      if (!this.pending.delete(job.id)) return;
+      job.reject(new Error('timeout ' + job.cmd));
+      if (this.busy === job.id) { this.busy = null; this.pump(); }
+      // depois de suspender o PC o PowerShell às vezes fica vivo mas mudo: reinicia
+      if (++this.timeouts >= 2) { log('helper travado, reiniciando'); this.timeouts = 0; try { this.proc.kill(); } catch {} }
+    }, 8000);
+  }
+  enqueue(urgent, cmd, args) {
     return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject });
-      this.proc.stdin.write([id, cmd, ...args].join('|') + '\n');
-      setTimeout(() => {
-        if (!this.pending.delete(id)) return;
-        reject(new Error('timeout ' + cmd));
-        // depois de suspender o PC o PowerShell às vezes fica vivo mas mudo: reinicia
-        if (++this.timeouts >= 2) { log('helper travado, reiniciando'); this.timeouts = 0; try { this.proc.kill(); } catch {} }
-      }, 8000);
+      const job = { id: ++this.id, cmd, args, resolve, reject, t0: Date.now() };
+      urgent ? this.queue.unshift(job) : this.queue.push(job);
+      this.pump();
     });
   }
+  call(cmd, ...args) { return this.enqueue(false, cmd, args); }
+  // o que a pessoa acabou de fazer: fura a fila
+  now(cmd, ...args) { return this.enqueue(true, cmd, args); }
 }
 
 // ================================================================== janelas
@@ -246,7 +266,7 @@ function hardRecover() {
 
 // vigia: se o cursor anda por cima da ilha ou do dock e a página não recebe nenhum movimento,
 // o gancho morreu. Refaz sozinho (no máximo a cada 5 s).
-let lastCursor = null, lastRehook = 0;
+let lastCursor = null, lastRehook = 0, hookCheck = false;
 async function watchMouseHook() {
   if (quitting || fullscreen) return;
   const pt = screen.getCursorScreenPoint();
@@ -257,10 +277,12 @@ async function watchMouseHook() {
     if (!w || w.isDestroyed() || !w.isVisible()) continue;
     const b = w.getBounds();
     if (pt.x < b.x || pt.x >= b.x + b.width || pt.y < b.y || pt.y >= b.y + b.height) continue;
+    if (hookCheck) return;
+    hookCheck = true;
     try {
       const last = await w.webContents.executeJavaScript('window.__lastMove || 0');
-      if (Date.now() - last > 1500) { lastRehook = Date.now(); log('mouse não chega na', w.getTitle() || 'janela', ': refazendo gancho'); rehookMouse(); }
-    } catch {}
+      if (Date.now() - last > 1500 && Date.now() - lastRehook >= 5000) { lastRehook = Date.now(); log('mouse não chega na', w.getTitle() || 'janela', ': refazendo gancho'); rehookMouse(); }
+    } catch {} finally { hookCheck = false; }
     return;
   }
 }
@@ -350,7 +372,7 @@ function startMediaWatcher() {
 }
 
 const VK = { playpause: 0xB3, next: 0xB0, prev: 0xB1 };
-ipcMain.on('media-cmd', (_e, cmd) => { if (VK[cmd]) helper.call('key', VK[cmd]).catch(() => {}); });
+ipcMain.on('media-cmd', (_e, cmd) => { if (VK[cmd]) helper.now('key', VK[cmd]).catch(() => {}); });
 
 // ================================================================== CPU / RAM
 function cpuSnapshot() {
@@ -545,8 +567,14 @@ async function keepTaskbarHidden() {
   if (!taskbarTaken || quitting) return;
   try {
     if (await helper.call('taskbarvis') && taskbarTaken) await helper.call('taskbar', 'hide'); // Explorer reiniciou / Windows mostrou de novo
-    const px = Math.round(DOCK.reserve * screen.getPrimaryDisplay().scaleFactor);
-    if (taskbarTaken && dockHwnd) await helper.call('appbar', dockHwnd, px);
+    // refazer a reserva a cada 3 s fazia o Explorer recalcular a área da tela toda vez;
+    // agora só refaz quando a faixa do dock se perdeu
+    const d = screen.getPrimaryDisplay();
+    const want = d.bounds.y + d.bounds.height - DOCK.reserve, got = d.workArea.y + d.workArea.height;
+    if (taskbarTaken && dockHwnd && Math.abs(got - want) > 1) {
+      log('faixa do dock perdida (área útil termina em', got, 'e devia em', want, '): reservando de novo');
+      await helper.call('appbar', dockHwnd, Math.round(DOCK.reserve * d.scaleFactor));
+    }
   } catch {}
 }
 
@@ -572,6 +600,7 @@ let pins = [];
 const iconCache = new Map(); // chave → dataURL | null
 const norm = (p) => (p || '').toLowerCase();
 
+const lnkCache = new Map();
 function loadPins() {
   const out = [];
   let files = [];
@@ -579,7 +608,14 @@ function loadPins() {
   for (const f of files) {
     const lnk = path.join(PIN_DIR, f);
     let target = '', icon = '', iconIndex = 0;
-    try { const s = shell.readShortcutLink(lnk); target = s.target || ''; icon = s.icon || ''; iconIndex = s.iconIndex || 0; } catch {}
+    // ler o atalho é lento e trava o processo principal: só relê se o arquivo mudou
+    let mt = 0; try { mt = fs.statSync(lnk).mtimeMs; } catch {}
+    const c = lnkCache.get(lnk);
+    if (c && c.mt === mt) ({ target, icon, iconIndex } = c);
+    else {
+      try { const s = shell.readShortcutLink(lnk); target = s.target || ''; icon = s.icon || ''; iconIndex = s.iconIndex || 0; } catch {}
+      lnkCache.set(lnk, { mt, target, icon, iconIndex });
+    }
     const name = f.replace(/\.lnk$/i, '').replace(/\s*\(\d+\)$/, '');
     if (!target && /explor/i.test(name)) target = path.join(process.env.WINDIR || 'C:\\Windows', 'explorer.exe');
     out.push({ key: 'pin:' + norm(target || lnk), name, lnk, exe: target, icon, iconIndex, file: f });
@@ -599,13 +635,18 @@ function loadPins() {
   pins = out;
 }
 
+// ler com reg.exe síncrono congelava o processo principal (e o mouse do dock) a cada 30 s.
+// Agora devolve a última leitura e lê de novo em segundo plano; se a ordem mudou, reordena.
+let pinBlob = null;
 function readPinOrderBlob() {
-  try {
-    const r = require('child_process').spawnSync('reg', ['query', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Taskband', '/v', 'Favorites'], { encoding: 'utf8', windowsHide: true });
-    const m = /REG_BINARY\s+([0-9A-F]+)/i.exec(r.stdout || '');
-    if (!m) return null;
-    return Buffer.from(m[1], 'hex');
-  } catch { return null; }
+  require('child_process').execFile('reg', ['query', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Taskband', '/v', 'Favorites'],
+    { encoding: 'utf8', windowsHide: true }, (_err, stdout) => {
+      const m = /REG_BINARY\s+([0-9A-F]+)/i.exec(stdout || '');
+      const b = m ? Buffer.from(m[1], 'hex') : null;
+      if (b ? (pinBlob && b.equals(pinBlob)) : !pinBlob) return;
+      pinBlob = b; loadPins(); lastDockJson = '';
+    });
+  return pinBlob;
 }
 
 // ordem estável dos apps abertos (não fixados): ordem em que foram abertos, como na barra do Windows.
@@ -791,20 +832,20 @@ ipcMain.on('dock-click', async (_e, { key, button }) => {
   if (button === 1 || !it.running) { launch(it); return; }
   // estado fresco (o de 700 ms atrás pode estar velho) e: janela minimizada nunca conta como "na frente"
   // (o Windows continua dizendo que ela é a do foco depois de minimizar, e aí o clique só minimizava de novo)
-  try { lastState = await helper.call('state'); } catch {}
+  try { lastState = await helper.now('state'); } catch {}
   const fg = lastState.fg;
   const fresh = (lastState.windows || []).find((w) => w.hwnd === fg);
   const idx = fresh && !fresh.min ? it.windows.findIndex((w) => w.hwnd === fg) : -1;
   try {
-    if (idx >= 0 && it.windows.length === 1) log('minimizar →', await helper.call('minimize', fg));
+    if (idx >= 0 && it.windows.length === 1) log('minimizar →', await helper.now('minimize', fg));
     else {
       const next = idx >= 0 ? it.windows[(idx + 1) % it.windows.length] : it.windows[0];
-      log('ativar', next.hwnd, '→', await helper.call('activate', next.hwnd));
+      log('ativar', next.hwnd, '→', await helper.now('activate', next.hwnd));
       // rede de segurança: se o app esconder a janela logo depois do clique, o dock mostra de novo
       setTimeout(async () => {
         try {
-          if (await helper.call('why', next.hwnd) !== 'invisível') return;
-          log('o app', it.name, 'escondeu a janela depois do clique: mostrando de novo →', await helper.call('unhide', next.hwnd));
+          if (await helper.now('why', next.hwnd) !== 'invisível') return;
+          log('o app', it.name, 'escondeu a janela depois do clique: mostrando de novo →', await helper.now('unhide', next.hwnd));
           pollWindows();
         } catch {}
       }, 350);
@@ -816,11 +857,11 @@ ipcMain.on('dock-click', async (_e, { key, button }) => {
 // fecha janelas; se alguma ficar (o app perguntou "salvar?"), traz a pergunta pra frente
 async function closeWindows(hwnds) {
   for (const h of hwnds) {
-    try { log('fechar', h, '→', await helper.call('close', h)); } catch (e) { log('erro ao fechar:', e.message); }
+    try { log('fechar', h, '→', await helper.now('close', h)); } catch (e) { log('erro ao fechar:', e.message); }
   }
   setTimeout(async () => {
     for (const h of hwnds) {
-      try { if (await helper.call('reveal', h)) { log('janela', h, 'pediu confirmação: trazendo pra frente'); break; } } catch {}
+      try { if (await helper.now('reveal', h)) { log('janela', h, 'pediu confirmação: trazendo pra frente'); break; } } catch {}
     }
     pollWindows();
   }, 700);
@@ -828,7 +869,7 @@ async function closeWindows(hwnds) {
 
 ipcMain.on('dock-window', async (_e, { hwnd, action }) => {
   if (action === 'close') return closeWindows([hwnd]);
-  try { await helper.call('activate', hwnd); } catch {}
+  try { await helper.now('activate', hwnd); } catch {}
   setTimeout(pollWindows, 150);
 });
 
@@ -890,10 +931,10 @@ ipcMain.on('dock-trash-files', async (_e, paths) => {
 
 // teclas do sistema (Win = 0x5B)
 const SYS = {
-  start: () => helper.call('key', 0x5B),
-  quick: () => helper.call('combo', 0x5B, 0x41),       // Win+A  (Wi-Fi, som, bateria)
-  notif: () => helper.call('combo', 0x5B, 0x4E),       // Win+N  (notificações + calendário)
-  desktop: () => helper.call('combo', 0x5B, 0x44),     // Win+D
+  start: () => helper.now('key', 0x5B),
+  quick: () => helper.now('combo', 0x5B, 0x41),       // Win+A  (Wi-Fi, som, bateria)
+  notif: () => helper.now('combo', 0x5B, 0x4E),       // Win+N  (notificações + calendário)
+  desktop: () => helper.now('combo', 0x5B, 0x44),     // Win+D
 };
 ipcMain.on('dock-sys', (_e, what) => { if (SYS[what]) SYS[what]().catch(() => {}); });
 
@@ -1170,11 +1211,17 @@ function refreshHooks() {
   catch (e) { log('avisos do Claude:', e.message); }
 }
 // quem usava o atalho antigo passa pra tarefa; e se a pasta do projeto mudou, regrava com o caminho atual
-function refreshStartupLink() {
+// schtasks síncrono aqui congelava o processo principal por até 12 s logo depois de abrir
+// (ilha e dock sem mouse nesse tempo). Agora consulta em segundo plano.
+const schtasksAsync = (args) => new Promise((resolve) => {
+  require('child_process').execFile('schtasks.exe', args, { windowsHide: true, timeout: 15000, encoding: 'utf8' },
+    (err, stdout) => resolve({ status: err ? (err.code ?? 1) : 0, stdout: stdout || '' }));
+});
+async function refreshStartupLink() {
   try {
     if (fs.existsSync(STARTUP_LNK)) { setStartup(true); log('início com o Windows: trocado o atalho pela tarefa de logon'); return; }
-    if (!startupOn()) return;
-    const q = schtasks(['/Query', '/TN', STARTUP_TASK, '/XML']);
+    const q = await schtasksAsync(['/Query', '/TN', STARTUP_TASK, '/XML']);
+    if (startupCache === null) startupCache = q.status === 0;
     if (q.status === 0 && (!q.stdout.includes(process.execPath) || (!app.isPackaged && !q.stdout.includes(ROOT)))) setStartup(true);
   } catch (e) { log('início com o Windows:', e.message); }
 }
